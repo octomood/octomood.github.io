@@ -602,6 +602,7 @@
       { k: "k", label: "K", f: 523.25 },
     ];
     let pinValue = "";
+    let pinLen = 3;
     let pinFailTimer = 0;
     let centerBanner = null; // { text, elapsed, duration, restoreInput }
     let logoAlphaSmooth = 0.0;
@@ -1121,11 +1122,11 @@
       const padX = scale;
       const slotW = digitW + padX * 2 + 2; // [ + pad + digit + pad + ]
       const slotGap = scale >= 2 ? 4 : 2;
-      const totalW = slotW * 3 + slotGap * 2;
+      const totalW = slotW * pinLen + slotGap * (pinLen - 1);
       const startCol = Math.floor((cols - totalW) * 0.5);
       const startRow = Math.floor(rows * 0.45 - digitH * 0.5);
       const blinkOn = ((now / 480) | 0) % 2 === 0;
-      const activeIdx = Math.min(2, pinValue.length);
+      const activeIdx = Math.min(pinLen - 1, pinValue.length);
 
       ctx.save();
       ctx.font = fontStr;
@@ -1143,9 +1144,9 @@
         return { color: digitBot, ch: "8" };
       };
 
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < pinLen; i++) {
         const sx = startCol + i * (slotW + slotGap);
-        const isActive = i === activeIdx && pinValue.length < 3 && failAmt === 0;
+        const isActive = i === activeIdx && pinValue.length < pinLen && failAmt === 0;
 
         // Vertical ASCII bracket walls
         ctx.fillStyle = isActive ? "rgb(254,211,179)" : bracketColor;
@@ -4136,7 +4137,7 @@
           activeSdfs = sdfsA;
           setPalette("default");
         }
-        openPinGate(payload.pinToken);
+        openPinGate(payload.pinToken, payload.pinLen || 3);
         playKeyTap();
       } else if (effect === "e7") {
         eyesEvent = null;
@@ -4190,11 +4191,11 @@
         sleepEvent = { elapsed: 0, hover: false, btnR: 56 };
         playSleepDown();
       } else if (effect === "e12") {
-        if (payload.unlocked && typeof payload.reward === "string") {
+        if (payload.unlocked && payload.pinToken) {
           clearCenterModes(false);
           hideReveal();
-          playWinChord();
-          centerBanner = { text: payload.reward, elapsed: 0, duration: 5.0, restoreInput: true };
+          openPinGate(payload.pinToken, payload.pinLen || 2);
+          playKeyTap();
         } else if (typeof payload.message === "string") {
           playUnlock();
           showReveal({ message: payload.message });
@@ -4324,9 +4325,10 @@
       scrambleInto(el, target, durationMs, () => token === revealToken);
     }
 
-    function openPinGate(pinObj) {
+    function openPinGate(pinObj, len = 3) {
       centerBanner = null;
       activePin = pinObj;
+      pinLen = len === 2 ? 2 : 3;
       pinBusy = false;
       pinValue = "";
       pinFailTimer = 0;
@@ -4334,6 +4336,7 @@
       hideReveal();
       form.classList.add("dimmed");
       input.disabled = true;
+      pinTrap.maxLength = pinLen;
       pinTrap.value = "";
       setTimeout(() => {
         if (pinMode === "entry") pinTrap.focus();
@@ -4355,7 +4358,7 @@
     }
 
     async function submitPin() {
-      if (pinBusy || !activePin || pinValue.length !== 3) return;
+      if (pinBusy || !activePin || pinValue.length !== pinLen) return;
       if (Date.now() < pinCooldownUntil) return;
       const code = pinValue;
       const pinToken = activePin;
@@ -4387,13 +4390,13 @@
 
     pinTrap.addEventListener("input", () => {
       if (pinMode !== "entry" || pinBusy) return;
-      const clean = pinTrap.value.replace(/[^0-9]/g, "").slice(0, 3);
+      const clean = pinTrap.value.replace(/[^0-9]/g, "").slice(0, pinLen);
       if (clean !== pinValue) {
         if (clean.length > pinValue.length) playKeyTap();
         pinValue = clean;
       }
       pinTrap.value = clean;
-      if (pinValue.length === 3) {
+      if (pinValue.length === pinLen) {
         setTimeout(submitPin, 120);
       }
     });
