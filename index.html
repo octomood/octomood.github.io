@@ -1,0 +1,4653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>octocrab</title>
+  <meta name="theme-color" content="#070200" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:title" content="octocrab" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://octomood.github.io/" />
+  <meta property="og:image" content="https://octomood.github.io/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="octocrab" />
+  <meta name="twitter:image" content="https://octomood.github.io/og.png" />
+  <style>
+    :root {
+      --accent: 254, 211, 179;
+      --bg: #070200;
+      --error: #e04826;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: rgb(var(--accent));
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      transition: background 0.45s ease;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .gate {
+      position: fixed;
+      left: 50%;
+      bottom: max(28px, 7vh);
+      transform: translateX(-50%);
+      width: min(460px, calc(100vw - 40px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.55s ease, transform 0.55s ease;
+    }
+    .gate.booting {
+      opacity: 0;
+      transform: translate(-50%, 8px);
+    }
+
+    .reveal {
+      width: 100%;
+      min-height: 52px;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .reveal.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .reveal-title {
+      min-height: 14px;
+      margin-bottom: 4px;
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(var(--accent), 0.42);
+    }
+    .reveal-msg {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      letter-spacing: 0.04em;
+      color: rgba(var(--accent), 0.92);
+      text-shadow: 0 0 18px rgba(var(--accent), 0.2);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .reveal-link {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(var(--accent), 0.78);
+      text-decoration: none;
+      pointer-events: auto;
+      transition: color 0.2s ease;
+    }
+    .reveal-link:hover {
+      color: rgba(var(--accent), 1);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .prompt-form {
+      width: 100%;
+      max-width: 280px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 2px;
+      border-bottom: 1px solid rgba(var(--accent), 0.22);
+      pointer-events: auto;
+      transition: border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .prompt-form:focus-within {
+      border-bottom-color: rgba(var(--accent), 0.68);
+    }
+    .prompt-form.busy {
+      opacity: 0.55;
+      animation: busyPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes busyPulse {
+      0%, 100% { opacity: 0.42; }
+      50% { opacity: 0.82; }
+    }
+    .prompt-form.unlocked {
+      border-bottom-color: rgba(var(--accent), 1);
+      box-shadow: 0 8px 18px -12px rgba(var(--accent), 0.75);
+    }
+    .prompt-form.shake {
+      border-bottom-color: var(--error);
+      animation: shake 0.32s ease;
+    }
+    .prompt-form.nudge {
+      border-bottom-color: rgba(var(--accent), 0.52);
+      animation: nudge 0.14s ease;
+    }
+    .prompt-sigil {
+      font-size: 13px;
+      color: rgba(var(--accent), 0.5);
+      user-select: none;
+      transition: color 0.22s ease;
+    }
+    .prompt-form:focus-within .prompt-sigil {
+      color: rgba(var(--accent), 0.9);
+    }
+    .prompt-form.shake .prompt-sigil {
+      color: var(--error);
+    }
+    .prompt-form.nudge .prompt-sigil {
+      color: rgba(232, 132, 72, 0.9);
+    }
+    .prompt-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: rgba(var(--accent), 0.95);
+      caret-color: rgb(var(--accent));
+      font: inherit;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: lowercase;
+      padding: 0;
+    }
+    .prompt-input::placeholder {
+      color: rgba(var(--accent), 0.38);
+      animation: blink 1.15s steps(1, end) infinite;
+    }
+    .prompt-input:focus::placeholder {
+      opacity: 0;
+      animation: none;
+    }
+
+    body.mode-retro {
+      --accent: 221, 210, 224;
+      --bg: #110e1c;
+    }
+    body.mode-matrix {
+      --accent: 112, 255, 152;
+      --bg: #010903;
+    }
+    body.mode-mono {
+      --accent: 228, 228, 231;
+      --bg: #0b0b0c;
+    }
+    body.mode-invert {
+      --accent: 32, 16, 8;
+      --bg: #f6e7d8;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(3px); }
+    }
+    @keyframes nudge {
+      0%, 100% { transform: translateX(0); }
+      35% { transform: translateX(-2.5px); }
+      70% { transform: translateX(2.5px); }
+    }
+
+    .prompt-form.dimmed {
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    .sr-trap {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      border: 0;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .touch-pad {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 20;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .touch-pad.active {
+      display: flex;
+    }
+    .touch-grp {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      min-width: 48px;
+      height: 44px;
+      padding: 0 12px;
+      border: 1px solid rgba(var(--accent), 0.34);
+      border-radius: 6px;
+      background: rgba(7, 2, 0, 0.72);
+      color: rgba(var(--accent), 0.88);
+      font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      touch-action: manipulation;
+    }
+    .touch-btn:active {
+      background: rgba(var(--accent), 0.22);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .touch-pad.active {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-label="octocrab 3D ASCII logo"></canvas>
+  <input id="pinTrap" class="sr-trap" type="text" inputmode="numeric" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="code digits" />
+  <div id="touchPad" class="touch-pad" aria-hidden="true">
+    <div class="touch-grp">
+      <button class="touch-btn" type="button" data-k="left">&lt;</button>
+      <button class="touch-btn" type="button" data-k="right">&gt;</button>
+    </div>
+    <div class="touch-grp">
+      <button class="touch-btn" type="button" data-k="reset">R</button>
+      <button class="touch-btn" type="button" data-k="exit">ESC</button>
+      <button class="touch-btn" type="button" data-k="jump">JUMP</button>
+    </div>
+  </div>
+
+  <div id="gateBox" class="gate booting">
+    <form id="promptForm" class="prompt-form" autocomplete="off">
+      <span class="prompt-sigil">&gt;</span>
+      <input
+        id="codeInput"
+        class="prompt-input"
+        type="text"
+        placeholder="_"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        pattern="[a-z0-9]+"
+        inputmode="text"
+        aria-label="command input"
+      />
+    </form>
+    <div id="reveal" class="reveal" aria-live="polite">
+      <div id="revealTitle" class="reveal-title" hidden></div>
+      <p id="revealMsg" class="reveal-msg" hidden></p>
+      <a id="revealLink" class="reveal-link" target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const API_URL = "https://octocrab-gate.vercel.app/api/cmd";
+
+    const N = 80;
+    const ALPH = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const RLE_A =
+      "PPPPPPPPPPPPPPPPPPPPPPPPPPPEVPPPPGbPPPPCdPPPPAfPPPOfRPPPMfTPPPKfVPPPAXAfVAXP" +
+      "PEfUjfUPPAfUlfUPOfUnfUPMfUpfUPKfVpfVPJfUrfUPJfUrfUPIYmVrVmYPHXpStSpXPHXrQtQr" +
+      "XPHXvvnXPHXvvnXPHXvvnXPHXvkzuXPHXvj2sXPIXvi4pXPHZvi6nZPEbvh8kbPCcvh9jcPAevg9" +
+      "ieOdvh-kdMbvk-nbLZvm-pZLYvn2izrYKYvh9vjYJXvh-vkXJXvg_vkXJXvg_vkXJXv_wvkXJYu_" +
+      "wvjYKYt_vjYLZs_viZLbq_vgbMdn_tdOel_rePAcm_scPCbm_sbPEZn_tZPHXn-uXPIXp8vgXPHX" +
+      "vvnXPHXvvnXPHXvvnXPHXvvnXPHXrQtQrXPHXpStSpXPHYmVrVmYPIfUrfUPJfUrfUPJfVpfVPKf" +
+      "UpfUPMfUnfUPOfUlfUPPAfUjfUPPEXAfVAXPPPAfVPPPKfTPPPMfRPPPOfPPPPAdPPPPCbPPPPGV" +
+      "PPPPPPPPPPPPPPPPPPPPPPPPPPPE";
+    const RLE_B =
+      "PPPPPPPPPPPPPPPPPPPPPPPPPPPEVPPPPHaPPPPCdPPPPAfPPPOfRPPPMfTPPPLfUPPPBVBfVBWP" +
+      "PFfTkfTPPAfUmfTPOfUnfUPMfUpfUPLfUpfVPJfUrfUPJfUrfVPIXmVsUmYPHXpStSpXPHXrQtQs" +
+      "WPHXvvoWPHXvvoWPHXvvoWPHXvvnXPIWvlztXPIXvj0tWPIYvj1rZPEbvi2qaPCcvi6lcPAevh8j" +
+      "dOdvj8kdNavm8nbLZvo0g1qZLYvo0vjZJYvp0vlXJXvq0vlXJXvi8vmWJXvh9vmWJXvh9vlXJXvh" +
+      "9vlXKXvg9vkYKZu8vjZLbs8viaMcp9vcOem9tdPAcn9tcPCbn9uaPEZo9uZPHXp7vgXPIWvvnXPH" +
+      "XvvnXPHXvvnXPHXvvoWPHXvvoWPHXvvoWPHXqRtRqXPHYnUsToXPIYjXrYiZPIfUrfUPJfVqfUPK" +
+      "fUpfUPMfUnfUPOfUmfTPPAfTlfTPPDYAZhfTPPPfVPPPKfTPPPMfRPPPOfPPPPAdPPPPCbPPPPFX" +
+      "PPPPPPPPPPPPPPPPPPPPPPPPPPPD";
+    const RAMP = " +=*#%&$8BM@";
+    const RAMP_LEN = RAMP.length - 1;
+    const DECODE_CHARS = "+=*#%&$8BM@";
+    const GLITCH_CHARS = "#%&*+=?$@01/\\<>";
+    const FIRE_CHARS = "@#&*^~$+%";
+    const EMBER_CHARS = "*+.,^`";
+    const INF = 1e20;
+    const CAM_Z = 3.4;
+
+    function decodeRLE(rle, size) {
+      const map = new Int8Array(128).fill(-1);
+      for (let i = 0; i < ALPH.length; i++) map[ALPH.charCodeAt(i)] = i;
+      const out = new Uint8Array(size * size);
+      let p = 0;
+      for (let i = 0; i < rle.length; i++) {
+        const code = map[rle.charCodeAt(i)];
+        const val = code >> 4;
+        const cnt = (code & 15) + 1;
+        for (let k = 0; k < cnt; k++) out[p++] = val;
+      }
+      return out;
+    }
+
+    function edt1d(f, d, v, z, n) {
+      let k = 0;
+      v[0] = 0;
+      z[0] = -INF;
+      z[1] = INF;
+      for (let q = 1; q < n; q++) {
+        const fq = f[q] + q * q;
+        let s;
+        while (true) {
+          const vk = v[k];
+          s = (fq - (f[vk] + vk * vk)) / (2 * (q - vk));
+          if (s > z[k]) break;
+          k--;
+        }
+        k++;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = INF;
+      }
+      k = 0;
+      for (let q = 0; q < n; q++) {
+        while (z[k + 1] < q) k++;
+        const vk = v[k];
+        const dq = q - vk;
+        d[q] = dq * dq + f[vk];
+      }
+    }
+
+    function edt2d(mask, n) {
+      const out = new Float32Array(n * n);
+      const f = new Float64Array(n);
+      const d = new Float64Array(n);
+      const v = new Int32Array(n);
+      const z = new Float64Array(n + 1);
+      for (let x = 0; x < n; x++) {
+        for (let y = 0; y < n; y++) f[y] = mask[y * n + x] ? 0 : INF;
+        edt1d(f, d, v, z, n);
+        for (let y = 0; y < n; y++) out[y * n + x] = d[y];
+      }
+      for (let y = 0; y < n; y++) {
+        const base = y * n;
+        for (let x = 0; x < n; x++) f[x] = out[base + x];
+        edt1d(f, d, v, z, n);
+        for (let x = 0; x < n; x++) out[base + x] = Math.sqrt(d[x]);
+      }
+      return out;
+    }
+
+    function buildSDFs(rle) {
+      const grid = decodeRLE(rle, N);
+      const total = N * N;
+      const half = N * 0.5;
+      const sdfs = [];
+      for (let thr = 1; thr <= 3; thr++) {
+        const mask = new Uint8Array(total);
+        const inv = new Uint8Array(total);
+        for (let i = 0; i < total; i++) {
+          const m = grid[i] >= thr ? 1 : 0;
+          mask[i] = m;
+          inv[i] = m ^ 1;
+        }
+        const dOut = edt2d(mask, N);
+        const dIn = edt2d(inv, N);
+        const sdf = new Float32Array(total);
+        for (let i = 0; i < total; i++) {
+          sdf[i] = (mask[i] ? -(dIn[i] - 0.5) : (dOut[i] - 0.5)) / half;
+        }
+        sdfs.push(sdf);
+      }
+      return sdfs;
+    }
+
+    const sdfsA = buildSDFs(RLE_A);
+    const sdfsB = buildSDFs(RLE_B);
+    let activeSdfs = sdfsA;
+
+    function norm3(x, y, z) {
+      const l = 1 / Math.hypot(x, y, z);
+      return [x * l, y * l, z * l];
+    }
+
+    const L1 = norm3(-0.42, 0.52, 0.74);
+    const L2 = norm3(0.65, -0.35, -0.45);
+    const H1 = norm3(L1[0], L1[1], L1[2] + 1.0);
+
+    function sampleSDF(sdf, x, y) {
+      const nm1 = N - 1;
+      const gx = (x * 0.5 + 0.5) * nm1;
+      const gy = (0.5 - y * 0.5) * nm1;
+      const cx = gx < 0 ? 0 : gx > nm1 ? nm1 : gx;
+      const cy = gy < 0 ? 0 : gy > nm1 ? nm1 : gy;
+      let x0 = cx | 0;
+      let y0 = cy | 0;
+      if (x0 >= nm1) x0 = nm1 - 1;
+      if (y0 >= nm1) y0 = nm1 - 1;
+      const fx = cx - x0;
+      const fy = cy - y0;
+      const r0 = y0 * N;
+      const r1 = r0 + N;
+      const v00 = sdf[r0 + x0];
+      const v10 = sdf[r0 + x0 + 1];
+      const v01 = sdf[r1 + x0];
+      const v11 = sdf[r1 + x0 + 1];
+      let d = (v00 + (v10 - v00) * fx) * (1 - fy) + (v01 + (v11 - v01) * fx) * fy;
+      if (gx !== cx || gy !== cy) {
+        d += Math.hypot(gx - cx, gy - cy) / (N * 0.5);
+      }
+      return d;
+    }
+
+    function extrude(d2d, az, hz, bevel) {
+      const qx = d2d + bevel;
+      const qy = az - (hz - bevel);
+      const mx = qx > 0 ? qx : 0;
+      const my = qy > 0 ? qy : 0;
+      const ins = qx > qy ? qx : qy;
+      return (ins < 0 ? ins : 0) + Math.hypot(mx, my) - bevel;
+    }
+
+    let lastMat = 0;
+    function mapScene(x, y, z) {
+      const sz = thinOn ? z / 0.22 : z;
+      const az = sz < 0 ? -sz : sz;
+      const d1 = extrude(sampleSDF(activeSdfs[0], x, y), az, 0.14, 0.032);
+      const d2 = extrude(sampleSDF(activeSdfs[1], x, y), az, 0.178, 0.022);
+      const d3 = extrude(sampleSDF(activeSdfs[2], sz < 0 ? -x : x, y), az, 0.222, 0.022);
+      const f = thinOn ? 0.22 : 1.0;
+      if (d1 <= d2 && d1 <= d3) { lastMat = 0; return d1 * f; }
+      if (d2 <= d3) { lastMat = 1; return d2 * f; }
+      lastMat = 2;
+      return d3 * f;
+    }
+
+    function mapDist(x, y, z) {
+      const sz = thinOn ? z / 0.22 : z;
+      const az = sz < 0 ? -sz : sz;
+      const d1 = extrude(sampleSDF(activeSdfs[0], x, y), az, 0.14, 0.032);
+      const d2 = extrude(sampleSDF(activeSdfs[1], x, y), az, 0.178, 0.022);
+      const d3 = extrude(sampleSDF(activeSdfs[2], sz < 0 ? -x : x, y), az, 0.222, 0.022);
+      const f = thinOn ? 0.22 : 1.0;
+      return (d1 <= d2 && d1 <= d3 ? d1 : (d2 <= d3 ? d2 : d3)) * f;
+    }
+
+    let tEnter = 0, tExit = -1;
+    function rayAABB(ox, oy, oz, dx, dy, dz) {
+      let tmin = -1e9, tmax = 1e9;
+      let t1, t2, inv;
+
+      if (Math.abs(dx) < 1e-8) { if (ox < -0.98 || ox > 0.98) return false; }
+      else {
+        inv = 1 / dx; t1 = (-0.98 - ox) * inv; t2 = (0.98 - ox) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return false;
+      }
+
+      if (Math.abs(dy) < 1e-8) { if (oy < -0.98 || oy > 0.98) return false; }
+      else {
+        inv = 1 / dy; t1 = (-0.98 - oy) * inv; t2 = (0.98 - oy) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return false;
+      }
+
+      if (Math.abs(dz) < 1e-8) { if (oz < -0.25 || oz > 0.25) return false; }
+      else {
+        inv = 1 / dz; t1 = (-0.25 - oz) * inv; t2 = (0.25 - oz) * inv;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return false;
+      }
+
+      tEnter = tmin > 0 ? tmin : 0;
+      tExit = tmax;
+      return tExit >= tEnter;
+    }
+
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    let phase = 0.18;
+    let bgScroll = 0;
+    let dragYaw = 0;
+    let dragPitch = 0;
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+    let lastTime = performance.now();
+
+    let paletteMode = "default"; // default | retro | matrix | mono | invert
+    let spinBoost = 1.0;
+    let glitchTimer = 0.0;
+    let pulse = 0.0;
+
+    // Timed ASCII easter-egg states
+    let burnEvent = null; // { elapsed, ignited, restored, hidText, embers: [] }
+    let rainEvent = null; // { elapsed, spawned, items: [] }
+    let eyesEvent = null; // { elapsed, hidText }
+    let flakeEvent = null; // { flakes: [] }
+    let boltEvent = null; // { elapsed, hidText }
+    let grinEvent = null; // { elapsed, laughed }
+    let arenaEvent = null; // 3-stage precision ASCII platformer state
+    let sleepEvent = null; // { elapsed, hover, btnR }
+    let pinMode = null; // null | "entry"
+
+    // Extra interactive toys, modifiers & pure-ASCII animations (e13..e42)
+    let ptrX = 0.5, ptrY = 0.45;
+    let trailOn = false;
+    let trailPts = [];
+    let gazeOn = false;
+    let dvdOn = false;
+    let dvdState = { x: 0, y: 0, vx: 130, vy: 95, hue: 0 };
+    let burstObj = null; // { elapsed, parts: [] }
+    let cryoTimer = 0;
+    let dripTimer = 0;
+    let sizeMode = 0; // 0 normal, 1 mega, -1 micro
+    let thinOn = false;
+    let revOn = false;
+    let hueTimer = 0;
+    let meshOn = false;
+    let keysToy = null; // { lit: [8] }
+    let paintToy = null; // { cells: Map, drawing: false }
+    let wormToy = null; // playable 32x16 ASCII snake
+    let fxObj = null; // { kind, elapsed, dur, data }
+    const MESH_RAMP = " .:-=+:/\\|";
+    const KEYS_NOTES = [
+      { k: "a", label: "A", f: 261.63 },
+      { k: "s", label: "S", f: 293.66 },
+      { k: "d", label: "D", f: 329.63 },
+      { k: "f", label: "F", f: 349.23 },
+      { k: "g", label: "G", f: 392.00 },
+      { k: "h", label: "H", f: 440.00 },
+      { k: "j", label: "J", f: 493.88 },
+      { k: "k", label: "K", f: 523.25 },
+    ];
+    let pinValue = "";
+    let pinFailTimer = 0;
+    let centerBanner = null; // { text, elapsed, duration, restoreInput }
+    let logoAlphaSmooth = 0.0;
+    const prefersReducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    let bootEvent = prefersReducedMotion
+      ? null
+      : { elapsed: 0, dur: 1.75, revealedUI: false, pulsed: false };
+
+    // 5x7 ASCII bitmap font for pure-canvas digits, letters & brackets
+    const FONT_5X7 = {
+      "0": ["01110","10001","10011","10101","11001","10001","01110"],
+      "1": ["00100","01100","00100","00100","00100","00100","01110"],
+      "2": ["01110","10001","00001","00110","01000","10000","11111"],
+      "3": ["11110","00001","00001","01110","00001","00001","11110"],
+      "4": ["00010","00110","01010","10010","11111","00010","00010"],
+      "5": ["11111","10000","11110","00001","00001","10001","01110"],
+      "6": ["01110","10000","11110","10001","10001","10001","01110"],
+      "7": ["11111","00001","00010","00100","01000","01000","01000"],
+      "8": ["01110","10001","10001","01110","10001","10001","01110"],
+      "9": ["01110","10001","10001","01111","00001","00010","01100"],
+      "A": ["01110","10001","10001","11111","10001","10001","10001"],
+      "B": ["11110","10001","10001","11110","10001","10001","11110"],
+      "C": ["01110","10001","10000","10000","10000","10001","01110"],
+      "D": ["11100","10010","10001","10001","10001","10010","11100"],
+      "E": ["11111","10000","10000","11110","10000","10000","11111"],
+      "F": ["11111","10000","10000","11110","10000","10000","10000"],
+      "G": ["01110","10001","10000","10111","10001","10001","01110"],
+      "H": ["10001","10001","10001","11111","10001","10001","10001"],
+      "I": ["01110","00100","00100","00100","00100","00100","01110"],
+      "J": ["00111","00010","00010","00010","10010","10010","01100"],
+      "K": ["10001","10010","10100","11000","10100","10010","10001"],
+      "L": ["10000","10000","10000","10000","10000","10000","11111"],
+      "M": ["10001","11011","10101","10101","10001","10001","10001"],
+      "N": ["10001","11001","10101","10011","10001","10001","10001"],
+      "O": ["01110","10001","10001","10001","10001","10001","01110"],
+      "P": ["11110","10001","10001","11110","10000","10000","10000"],
+      "Q": ["01110","10001","10001","10001","10101","10010","01101"],
+      "R": ["11110","10001","10001","11110","10100","10010","10001"],
+      "S": ["01111","10000","10000","01110","00001","00001","11110"],
+      "T": ["11111","00100","00100","00100","00100","00100","00100"],
+      "U": ["10001","10001","10001","10001","10001","10001","01110"],
+      "V": ["10001","10001","10001","10001","10001","01010","00100"],
+      "W": ["10001","10001","10001","10101","10101","11011","10001"],
+      "X": ["10001","10001","01010","00100","01010","10001","10001"],
+      "Y": ["10001","10001","01010","00100","00100","00100","00100"],
+      "Z": ["11111","00001","00010","00100","01000","10000","11111"],
+      "[": ["01110","01000","01000","01000","01000","01000","01110"],
+      "]": ["01110","00010","00010","00010","00010","00010","01110"],
+      "/": ["00001","00010","00010","00100","01000","01000","10000"],
+      "_": ["00000","00000","00000","00000","00000","00000","11111"],
+      "-": ["00000","00000","00000","11111","00000","00000","00000"],
+      ".": ["00000","00000","00000","00000","00000","01100","01100"],
+      ":": ["00000","01100","01100","00000","01100","01100","00000"],
+      "!": ["00100","00100","00100","00100","00100","00000","00100"],
+      " ": ["00000","00000","00000","00000","00000","00000","00000"],
+    };
+
+    // Spinning 5x3 ASCII micro-logo frames (0=bg, 1=outer, 2=star, 3=note)
+    const MICRO_FRAMES = [
+      [
+        [0, 1, 1, 1, 0],
+        [1, 2, 3, 2, 1],
+        [0, 1, 1, 1, 0],
+      ],
+      [
+        [0, 0, 1, 0, 0],
+        [0, 1, 2, 1, 0],
+        [0, 0, 1, 0, 0],
+      ],
+      [
+        [0, 0, 1, 0, 0],
+        [0, 0, 3, 0, 0],
+        [0, 0, 1, 0, 0],
+      ],
+      [
+        [0, 0, 1, 0, 0],
+        [0, 1, 2, 1, 0],
+        [0, 0, 1, 0, 0],
+      ],
+    ];
+    const MICRO_CHARS = [" ", "=", "M", "#"];
+
+    let width = 800, height = 600, dpr = 1;
+    let cols = 100, rows = 44;
+    let charW = 8, lineH = 13, offsetX = 0, offsetY = 0;
+    let fontStr = "700 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+
+    function measureLayout() {
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(200, Math.round(rect.width));
+      height = Math.max(200, Math.round(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+
+      const minDim = Math.min(width, height);
+      const fontSize = Math.max(8, Math.min(11, Math.round(minDim / 68)));
+      fontStr = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.font = fontStr;
+      charW = Math.max(4.5, ctx.measureText("M").width);
+      lineH = fontSize * 1.12;
+      cols = Math.max(32, Math.floor((width - 24) / charW));
+      rows = Math.max(20, Math.floor((height - 24) / lineH));
+      offsetX = (width - cols * charW) * 0.5;
+      offsetY = (height - rows * lineH) * 0.5 - height * 0.045;
+    }
+
+    function getBaseColor(mat) {
+      if (paletteMode === "retro") {
+        if (mat === 0) return [221, 210, 224];
+        if (mat === 1) return [140, 132, 169];
+        return [238, 234, 245];
+      }
+      if (paletteMode === "matrix") {
+        if (mat === 0) return [80, 240, 128];
+        if (mat === 1) return [24, 150, 72];
+        return [188, 255, 206];
+      }
+      if (paletteMode === "mono") {
+        if (mat === 0) return [228, 228, 231];
+        if (mat === 1) return [138, 138, 146];
+        return [255, 255, 255];
+      }
+      if (paletteMode === "invert") {
+        if (mat === 0) return [36, 18, 10];
+        if (mat === 1) return [172, 62, 16];
+        return [18, 8, 4];
+      }
+      if (mat === 0) return [254, 211, 179];
+      if (mat === 1) return [194, 77, 23];
+      return [255, 226, 188];
+    }
+
+    function smoothstep(t) {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    }
+
+    function renderRain(dt) {
+      if (!rainEvent) return;
+      rainEvent.elapsed += dt;
+
+      // Spawn burst across first ~0.95s
+      const targetSpawns = rainEvent.elapsed <= 0.95
+        ? Math.min(20, Math.floor(rainEvent.elapsed * 22) + 1)
+        : rainEvent.spawned;
+
+      while (rainEvent.spawned < targetSpawns) {
+        rainEvent.spawned++;
+        rainEvent.items.push({
+          x: 0.06 + Math.random() * 0.88,
+          y: -0.06 - Math.random() * 0.14,
+          vy: 0.72 + Math.random() * 0.48,
+          age: 0,
+          life: 1.05 + Math.random() * 0.4,
+          spinOffset: Math.random() * 4,
+          spinSpeed: 5.5 + Math.random() * 3.5,
+        });
+      }
+
+      const cOuter = getBaseColor(0);
+      const cStar = getBaseColor(1);
+      const cNote = getBaseColor(2);
+      const colsMap = [
+        "",
+        `rgb(${cOuter[0]},${cOuter[1]},${cOuter[2]})`,
+        `rgb(${cStar[0]},${cStar[1]},${cStar[2]})`,
+        `rgb(${cNote[0]},${cNote[1]},${cNote[2]})`,
+      ];
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+
+      const alive = [];
+      for (const item of rainEvent.items) {
+        item.age += dt;
+        item.y += item.vy * dt;
+        if (item.age >= item.life || item.y > 1.12) continue;
+        alive.push(item);
+
+        const fadeIn = Math.min(1, item.age / 0.12);
+        const fadeOut = item.age > item.life - 0.35
+          ? Math.max(0, (item.life - item.age) / 0.35)
+          : 1;
+        ctx.globalAlpha = fadeIn * fadeOut * 0.92;
+
+        const fi = ((item.spinOffset + item.age * item.spinSpeed) | 0) % MICRO_FRAMES.length;
+        const stamp = MICRO_FRAMES[fi];
+        const baseX = item.x * width - 2.5 * charW;
+        const baseY = item.y * height - 1.5 * lineH;
+
+        for (let r = 0; r < 3; r++) {
+          const row = stamp[r];
+          for (let c = 0; c < 5; c++) {
+            const v = row[c];
+            if (v === 0) continue;
+            ctx.fillStyle = colsMap[v];
+            ctx.fillText(MICRO_CHARS[v], baseX + c * charW, baseY + r * lineH);
+          }
+        }
+      }
+      ctx.restore();
+      rainEvent.items = alive;
+
+      if (rainEvent.elapsed > 1.0 && alive.length === 0) {
+        rainEvent = null;
+      }
+    }
+
+    function renderEyes() {
+      if (!eyesEvent) return;
+      const e = eyesEvent.elapsed;
+      const dur = 4.0;
+
+      // Eyelid open amount: open 0..0.35, hold 0.35..3.60, close 3.60..4.00
+      let openness = 1;
+      if (e < 0.35) openness = smoothstep(e / 0.35);
+      else if (e > 3.60) openness = 1 - smoothstep((e - 3.60) / 0.40);
+
+      // Gaze: left (0.35..1.35) -> right (1.35..2.45) -> dead center on viewer (2.45..4.0)
+      let lookX = 0;
+      let stareGlow = 0;
+      if (e < 0.35) {
+        lookX = -0.35 * smoothstep(e / 0.35);
+      } else if (e < 1.15) {
+        lookX = -0.35 - 0.50 * smoothstep((e - 0.35) / 0.25);
+      } else if (e < 1.55) {
+        lookX = -0.85 + 1.70 * smoothstep((e - 1.15) / 0.40);
+      } else if (e < 2.25) {
+        lookX = 0.85;
+      } else if (e < 2.60) {
+        lookX = 0.85 * (1 - smoothstep((e - 2.25) / 0.35));
+      } else {
+        lookX = 0;
+        stareGlow = smoothstep((e - 2.60) / 0.40);
+      }
+
+      const eyeW = Math.min(20, Math.max(11, Math.round(cols * 0.145)));
+      const eyeH = Math.max(5, Math.round(eyeW * 0.48));
+      const gap = Math.max(5, Math.round(eyeW * 0.48));
+      const totalCols = eyeW * 2 + gap;
+      const startCol = Math.floor((cols - totalCols) * 0.5);
+      const centerRow = Math.floor(rows * 0.46);
+      const halfRows = Math.ceil(eyeH * 0.55);
+
+      const irisR = eyeH * 0.62;
+      const pupilR = irisR * (0.46 + stareGlow * 0.08);
+      const maxGazeX = eyeW * 0.34;
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+
+      const irisRCol = Math.round(194 + stareGlow * 54);
+      const irisGCol = Math.round(77 + stareGlow * 28);
+      const irisBCol = Math.round(23 + stareGlow * 12);
+      const scleraAlpha = Math.max(0.15, Math.min(1, openness * 1.15));
+
+      for (const side of [0, 1]) {
+        const ex0 = startCol + side * (eyeW + gap);
+        const ecx = ex0 + (eyeW - 1) * 0.5;
+        const ix = lookX * maxGazeX;
+        const iy = -0.08 * eyeH * stareGlow;
+
+        for (let dr = -halfRows; dr <= halfRows; dr++) {
+          const r = centerRow + dr;
+          if (r < 0 || r >= rows) continue;
+          const drawY = offsetY + r * lineH;
+
+          for (let lx = 0; lx < eyeW; lx++) {
+            const c = ex0 + lx;
+            if (c < 0 || c >= cols) continue;
+            const dx = lx - (eyeW - 1) * 0.5;
+            const nx = dx / (eyeW * 0.5);
+            if (Math.abs(nx) > 1.0) continue;
+
+            // Almond lid profile
+            const lidHalf = Math.max(0.12, Math.pow(Math.max(0, 1 - nx * nx), 0.72) * eyeH * 0.54 * openness);
+            const ady = Math.abs(dr);
+
+            if (openness < 0.14) {
+              if (ady < 0.6) {
+                ctx.fillStyle = `rgba(254,211,179,${0.65 * (0.4 + openness * 4)})`;
+                ctx.fillText("=", offsetX + c * charW, drawY);
+              }
+              continue;
+            }
+
+            if (ady > lidHalf + 0.65) continue;
+
+            // Eyelid rim
+            if (ady > lidHalf - 0.55) {
+              const rimCh = Math.abs(nx) > 0.75 ? "-" : (dr < 0 ? "=" : "_");
+              ctx.fillStyle = dr < 0
+                ? `rgba(254,211,179,${0.88 * scleraAlpha})`
+                : `rgba(196,136,96,${0.62 * scleraAlpha})`;
+              ctx.fillText(rimCh, offsetX + c * charW, drawY);
+              continue;
+            }
+
+            // Inside eye: compute distance to iris/pupil center in visually isotropic space
+            const gx = (dx - ix) * (charW / lineH) * 1.15;
+            const gy = dr - iy;
+            const dist = Math.hypot(gx, gy);
+
+            // Crisp catchlight dot inside upper-left of iris/pupil
+            const clDist = Math.hypot(gx + irisR * 0.28, gy + irisR * 0.28);
+            if (clDist < 0.55) {
+              ctx.fillStyle = "#fff8ee";
+              ctx.fillText("@", offsetX + c * charW, drawY);
+              continue;
+            }
+
+            if (dist < pupilR) {
+              // Pitch black pupil void
+              continue;
+            }
+
+            if (dist < irisR) {
+              const rimShade = dist > irisR - 0.75 ? 0.68 : 1.0;
+              ctx.fillStyle = `rgb(${Math.round(irisRCol * rimShade)},${Math.round(irisGCol * rimShade)},${Math.round(irisBCol * rimShade)})`;
+              const ich = dist > irisR - 0.8 ? "#" : (stareGlow > 0.4 ? "&" : "$");
+              ctx.fillText(ich, offsetX + c * charW, drawY);
+              continue;
+            }
+
+            // Warm cream sclera with soft lid shadow
+            const edgeShade = ady / Math.max(0.5, lidHalf);
+            const ch = edgeShade > 0.7 ? "%" : (edgeShade > 0.4 ? "8" : "B");
+            const mult = (1 - edgeShade * 0.34) * scleraAlpha;
+            ctx.fillStyle = `rgb(${Math.round(254 * mult)},${Math.round(211 * mult)},${Math.round(179 * mult)})`;
+            ctx.fillText(ch, offsetX + c * charW, drawY);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function createFlakes() {
+      const chars = ["*", "+", ".", ","];
+      const flakes = [];
+      for (let i = 0; i < 46; i++) {
+        flakes.push({
+          x: Math.random(),
+          y: Math.random(),
+          vy: 16 + Math.random() * 28,
+          swayAmp: 6 + Math.random() * 14,
+          swayFreq: 0.45 + Math.random() * 0.75,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.22 + Math.random() * 0.56,
+          ch: chars[(Math.random() * chars.length) | 0],
+        });
+      }
+      return { flakes };
+    }
+
+    function renderFlakes(dt, now) {
+      if (!flakeEvent) return;
+      const cLight = getBaseColor(2);
+      const tSec = now * 0.001;
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.fillStyle = `rgb(${cLight[0]},${cLight[1]},${cLight[2]})`;
+      for (const f of flakeEvent.flakes) {
+        f.y += (f.vy * dt) / Math.max(1, height);
+        if (f.y > 1.03) {
+          f.y = -0.03;
+          f.x = Math.random();
+        }
+        const px = f.x * width + Math.sin(tSec * f.swayFreq + f.phase) * f.swayAmp;
+        const py = f.y * height;
+        ctx.globalAlpha = f.alpha;
+        ctx.fillText(f.ch, px, py);
+      }
+      ctx.restore();
+    }
+
+    function renderBolt() {
+      if (!boltEvent) return;
+      const e = boltEvent.elapsed;
+      let alpha = 1;
+      if (e < 0.16) alpha = smoothstep(e / 0.16);
+      else if (e > 2.65) alpha = 1 - smoothstep((e - 2.65) / 0.35);
+
+      const snapOff = e < 0.18 ? -Math.round((1 - smoothstep(e / 0.18)) * 1.4) : 0;
+
+      const bodyW = Math.min(26, Math.max(15, Math.round(cols * 0.18)));
+      const bodyH = Math.max(7, Math.round(bodyW * 0.42));
+      const shackleH = Math.max(4, Math.round(bodyH * 0.62));
+      const totalH = shackleH + bodyH;
+
+      const startCol = Math.floor((cols - bodyW) * 0.5);
+      const startRow = Math.floor(rows * 0.45 - totalH * 0.5) + snapOff;
+      const midX = (bodyW - 1) * 0.5;
+      const aspect = charW / lineH;
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.globalAlpha = alpha;
+
+      // Closed U-shaped shackle
+      const outerR = bodyW * 0.34;
+      const innerR = outerR - 2.6;
+      const archCenterY = shackleH * 0.68;
+
+      for (let sr = 0; sr < shackleH + 1; sr++) {
+        const r = startRow + sr;
+        if (r < 0 || r >= rows) continue;
+        const drawY = offsetY + r * lineH;
+        for (let lx = 0; lx < bodyW; lx++) {
+          const c = startCol + lx;
+          if (c < 0 || c >= cols) continue;
+          const dx = lx - midX;
+          let inShackle = false;
+          if (sr >= archCenterY) {
+            const adx = Math.abs(dx);
+            inShackle = adx >= innerR && adx <= outerR;
+          } else {
+            const dy = (sr - archCenterY) / aspect;
+            const d = Math.hypot(dx, dy);
+            inShackle = d >= innerR && d <= outerR;
+          }
+          if (!inShackle) continue;
+
+          const shade = dx < 0 ? 1.0 : 0.78;
+          ctx.fillStyle = `rgb(${Math.round(254 * shade)},${Math.round(211 * shade)},${Math.round(179 * shade)})`;
+          const ch = sr < archCenterY ? (dx < 0 ? "@" : "M") : (Math.abs(dx) > innerR + 1.2 ? "B" : "8");
+          ctx.fillText(ch, offsetX + c * charW, drawY);
+        }
+      }
+
+      // Heavy beveled closed body with pitch-black keyhole cutout
+      const keyCenterY = bodyH * 0.42;
+      const keyR = Math.max(1.25, bodyH * 0.16);
+      const slotHalfW = Math.max(0.75, bodyW * 0.055);
+      const bodyStartRow = startRow + shackleH;
+
+      for (let br = 0; br < bodyH; br++) {
+        const r = bodyStartRow + br;
+        if (r < 0 || r >= rows) continue;
+        const drawY = offsetY + r * lineH;
+        for (let lx = 0; lx < bodyW; lx++) {
+          const c = startCol + lx;
+          if (c < 0 || c >= cols) continue;
+
+          // Chamfered corners
+          const isCorner = (br === 0 || br === bodyH - 1) && (lx === 0 || lx === bodyW - 1);
+          if (isCorner) continue;
+
+          // Keyhole cutout
+          const dx = lx - midX;
+          const kDist = Math.hypot(dx * aspect * 1.15, br - keyCenterY);
+          const inHole = kDist < keyR;
+          const inSlot = br >= keyCenterY && br <= bodyH * 0.74 && Math.abs(dx) <= slotHalfW * (1 + (br - keyCenterY) / (bodyH * 0.9));
+          if (inHole || inSlot) continue;
+
+          const isEdgeTopLeft = br === 0 || lx === 0;
+          const isEdgeBotRight = br === bodyH - 1 || lx === bodyW - 1;
+          if (isEdgeTopLeft) {
+            ctx.fillStyle = "rgb(254,211,179)";
+            ctx.fillText(br === 0 ? "=" : "B", offsetX + c * charW, drawY);
+          } else if (isEdgeBotRight) {
+            ctx.fillStyle = "rgb(138,48,14)";
+            ctx.fillText(br === bodyH - 1 ? "=" : "%", offsetX + c * charW, drawY);
+          } else {
+            const gradLight = 1.05 - (lx / bodyW) * 0.25 - (br / bodyH) * 0.2;
+            ctx.fillStyle = `rgb(${Math.min(255, Math.round(194 * gradLight))},${Math.min(255, Math.round(77 * gradLight))},${Math.min(255, Math.round(23 * gradLight))})`;
+            const ch = gradLight > 0.92 ? "$" : (gradLight > 0.78 ? "&" : "#");
+            ctx.fillText(ch, offsetX + c * charW, drawY);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function renderAsciiGlyph(glyph, gx, gy, scale, colorFn, scrambleProb) {
+      for (let r = 0; r < 7; r++) {
+        const bits = glyph[r];
+        for (let c = 0; c < 5; c++) {
+          if (bits[c] !== "1") continue;
+          for (let sy = 0; sy < scale; sy++) {
+            const rr = gy + r * scale + sy;
+            if (rr < 0 || rr >= rows) continue;
+            const drawY = offsetY + rr * lineH;
+            for (let sx = 0; sx < scale; sx++) {
+              const cc = gx + c * scale + sx;
+              if (cc < 0 || cc >= cols) continue;
+              const style = colorFn(r);
+              ctx.fillStyle = style.color;
+              const ch = scrambleProb > 0 && Math.random() < scrambleProb
+                ? DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0]
+                : style.ch;
+              ctx.fillText(ch, offsetX + cc * charW, drawY);
+            }
+          }
+        }
+      }
+    }
+
+    function renderAsciiPin(now) {
+      if (pinMode !== "entry") return;
+      const failAmt = pinFailTimer > 0 ? Math.min(1, pinFailTimer / 0.22) : 0;
+      const jitterX = failAmt > 0 ? Math.sin(now * 0.08) * charW * 1.1 * failAmt : 0;
+
+      const scale = cols >= 56 && rows >= 26 ? 2 : 1;
+      const digitW = 5 * scale;
+      const digitH = 7 * scale;
+      const padX = scale;
+      const slotW = digitW + padX * 2 + 2; // [ + pad + digit + pad + ]
+      const slotGap = scale >= 2 ? 4 : 2;
+      const totalW = slotW * 3 + slotGap * 2;
+      const startCol = Math.floor((cols - totalW) * 0.5);
+      const startRow = Math.floor(rows * 0.45 - digitH * 0.5);
+      const blinkOn = ((now / 480) | 0) % 2 === 0;
+      const activeIdx = Math.min(2, pinValue.length);
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.translate(jitterX, 0);
+
+      const bracketColor = failAmt > 0 ? "rgb(224,72,38)" : "rgba(194,77,23,0.78)";
+      const digitTop = failAmt > 0 ? "rgb(224,72,38)" : "rgb(255,226,188)";
+      const digitMid = failAmt > 0 ? "rgb(200,56,28)" : "rgb(254,211,179)";
+      const digitBot = failAmt > 0 ? "rgb(156,36,16)" : "rgb(224,162,118)";
+      const glyphColor = (r) => {
+        if (r <= 1) return { color: digitTop, ch: "@" };
+        if (r <= 4) return { color: digitMid, ch: r % 2 === 0 ? "M" : "B" };
+        return { color: digitBot, ch: "8" };
+      };
+
+      for (let i = 0; i < 3; i++) {
+        const sx = startCol + i * (slotW + slotGap);
+        const isActive = i === activeIdx && pinValue.length < 3 && failAmt === 0;
+
+        // Vertical ASCII bracket walls
+        ctx.fillStyle = isActive ? "rgb(254,211,179)" : bracketColor;
+        for (let r = 0; r < digitH; r++) {
+          const rr = startRow + r;
+          if (rr < 0 || rr >= rows) continue;
+          const dy = offsetY + rr * lineH;
+          ctx.fillText(r === 0 || r === digitH - 1 ? "+" : "|", offsetX + sx * charW, dy);
+          ctx.fillText(r === 0 || r === digitH - 1 ? "+" : "|", offsetX + (sx + slotW - 1) * charW, dy);
+        }
+
+        // Bottom hairline / blinking active cursor
+        const baseR = startRow + digitH + (scale >= 2 ? 1 : 0);
+        if (baseR >= 0 && baseR < rows) {
+          const dy = offsetY + baseR * lineH;
+          ctx.fillStyle = failAmt > 0
+            ? "rgb(224,72,38)"
+            : (isActive ? (blinkOn ? "rgb(255,226,188)" : "rgba(254,211,179,0.28)") : "rgba(254,211,179,0.32)");
+          const lineCh = isActive && blinkOn ? "#" : "=";
+          for (let x = 1; x < slotW - 1; x++) {
+            ctx.fillText(lineCh, offsetX + (sx + x) * charW, dy);
+          }
+        }
+
+        // Entered digit or subtle empty dash
+        if (i < pinValue.length) {
+          const g = FONT_5X7[pinValue[i]];
+          if (g) renderAsciiGlyph(g, sx + 1 + padX, startRow, scale, glyphColor, 0);
+        } else {
+          const dashRow = startRow + digitH - scale - (scale >= 2 ? 1 : 0);
+          if (dashRow >= 0 && dashRow < rows) {
+            ctx.fillStyle = isActive && blinkOn ? "rgba(254,211,179,0.9)" : "rgba(254,211,179,0.28)";
+            const dy = offsetY + dashRow * lineH;
+            for (let x = 1 + padX; x < slotW - 1 - padX; x++) {
+              ctx.fillText(isActive && blinkOn ? "=" : "-", offsetX + (sx + x) * charW, dy);
+            }
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function renderAsciiBanner() {
+      if (!centerBanner) return;
+      const e = centerBanner.elapsed;
+      const dur = centerBanner.duration;
+      let alpha = 1;
+      if (e < 0.22) alpha = smoothstep(e / 0.22);
+      else if (e > dur - 0.35) alpha = Math.max(0, 1 - smoothstep((e - (dur - 0.35)) / 0.35));
+      const scrambleAmt = e < 0.52 ? 1 - e / 0.52 : 0;
+
+      const text = centerBanner.text.toUpperCase();
+      const maxCols = Math.max(12, cols - 4);
+      let lines = [text];
+      let scale = 1;
+
+      if (text.length * 6 - 1 <= maxCols) {
+        if ((text.length * 12 - 2) <= maxCols && text.length <= 7 && rows >= 24) {
+          scale = 2;
+        }
+      } else {
+        const mid = Math.ceil(text.length / 2);
+        lines = [text.slice(0, mid), text.slice(mid)];
+      }
+
+      const glyphH = 7 * scale;
+      const lineGap = scale >= 2 ? 2 : 2;
+      const totalH = lines.length * glyphH + (lines.length - 1) * lineGap;
+      const startRow = Math.floor(rows * 0.45 - totalH * 0.5);
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.globalAlpha = alpha;
+
+      for (let li = 0; li < lines.length; li++) {
+        const ln = lines[li];
+        const lineW = ln.length * (6 * scale) - scale;
+        const startCol = Math.floor((cols - lineW) * 0.5);
+        const rowY = startRow + li * (glyphH + lineGap);
+
+        for (let ci = 0; ci < ln.length; ci++) {
+          const ch = ln[ci];
+          const glyph = FONT_5X7[ch] || FONT_5X7[" "];
+          const isAccent = ch === "[" || ch === "]" || ch === "/";
+          const colorFn = (r) => {
+            if (isAccent) {
+              return { color: r < 3 ? "rgb(218,108,46)" : "rgb(194,77,23)", ch: r % 2 === 0 ? "$" : "#" };
+            }
+            if (r <= 1) return { color: "rgb(255,226,188)", ch: "@" };
+            if (r <= 4) return { color: "rgb(254,211,179)", ch: r % 2 === 0 ? "M" : "B" };
+            return { color: "rgb(226,168,124)", ch: "8" };
+          };
+          renderAsciiGlyph(
+            glyph,
+            startCol + ci * 6 * scale,
+            rowY,
+            scale,
+            colorFn,
+            scrambleAmt * 0.85
+          );
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function renderGrin(now) {
+      if (!grinEvent) return;
+      const e = grinEvent.elapsed;
+      const dur = 4.2;
+
+      let alpha = 1;
+      if (e < 0.28) alpha = smoothstep(e / 0.28);
+      else if (e > dur - 0.55) alpha = Math.max(0, 1 - smoothstep((e - (dur - 0.55)) / 0.55));
+
+      // 0..0.95 silent stare, 0.95..3.60 creepy laughing jaw chatter
+      const laughing = e >= 0.95 && e <= 3.60;
+      const jawOpen = laughing ? Math.pow(Math.abs(Math.sin((e - 0.95) * 16.5)), 0.85) : 0;
+      const shakeX = laughing ? Math.sin(now * 0.065) * charW * 0.35 : 0;
+      const shakeY = laughing ? Math.round(jawOpen * 1.15) : 0;
+
+      const faceW = Math.min(34, Math.max(20, Math.round(cols * 0.28)));
+      const eyeW = Math.max(6, Math.round(faceW * 0.27));
+      const eyeH = Math.max(3, Math.round(eyeW * 0.45));
+      const eyeGap = Math.max(4, Math.round(faceW * 0.22));
+      const eyesSpan = eyeW * 2 + eyeGap;
+      const eyesStartCol = Math.floor((cols - eyesSpan) * 0.5);
+      const eyeRow = Math.floor(rows * 0.36);
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.globalAlpha = alpha;
+      ctx.translate(shakeX, 0);
+
+      // Wide unblinking staring eyes locked directly on viewer
+      for (const side of [0, 1]) {
+        const ex0 = eyesStartCol + side * (eyeW + eyeGap);
+        const halfR = Math.ceil(eyeH * 0.55);
+        for (let dr = -halfR; dr <= halfR; dr++) {
+          const r = eyeRow + dr;
+          if (r < 0 || r >= rows) continue;
+          const dy = offsetY + r * lineH;
+          for (let lx = 0; lx < eyeW; lx++) {
+            const c = ex0 + lx;
+            if (c < 0 || c >= cols) continue;
+            const dx = lx - (eyeW - 1) * 0.5;
+            const nx = dx / (eyeW * 0.5);
+            if (Math.abs(nx) > 1) continue;
+            const ny = dr / Math.max(0.8, eyeH * 0.58);
+            const ed = nx * nx + ny * ny;
+            if (ed > 1.05) continue;
+
+            const gd = Math.hypot(dx * (charW / lineH) * 1.15, dr);
+            if (gd < 0.55) {
+              // Bright pinpoint catchlight inside dark staring pupil
+              ctx.fillStyle = "#fff8ee";
+              ctx.fillText("@", offsetX + c * charW, dy);
+            } else if (gd < 1.15) {
+              // Tiny pitch-black staring pupil
+              continue;
+            } else if (gd < 1.95) {
+              ctx.fillStyle = laughing ? "rgb(232,88,28)" : "rgb(194,77,23)";
+              ctx.fillText(laughing ? "&" : "$", offsetX + c * charW, dy);
+            } else if (ed > 0.78) {
+              ctx.fillStyle = "rgba(254,211,179,0.72)";
+              ctx.fillText(dr < 0 ? "=" : "_", offsetX + c * charW, dy);
+            } else {
+              ctx.fillStyle = "rgb(254,211,179)";
+              ctx.fillText("M", offsetX + c * charW, dy);
+            }
+          }
+        }
+      }
+
+      // Wide ear-to-ear grinning ASCII mouth with chattering teeth
+      const mStartCol = Math.floor((cols - faceW) * 0.5);
+      const mCenterRow = Math.floor(rows * 0.52);
+      const mHalfW = (faceW - 1) * 0.5;
+      const openRows = 1.1 + jawOpen * (Math.max(2.6, Math.round(faceW * 0.14)));
+
+      for (let lx = 0; lx < faceW; lx++) {
+        const c = mStartCol + lx;
+        if (c < 0 || c >= cols) continue;
+        const nx = (lx - mHalfW) / mHalfW; // -1..1
+        const curveUp = nx * nx * 2.8;
+        const topRowF = mCenterRow - curveUp - openRows * 0.42 * (1 - nx * nx * 0.65);
+        const botRowF = mCenterRow - curveUp + openRows * 0.68 * (1 - nx * nx * 0.45) + shakeY;
+
+        const rTop = Math.round(topRowF);
+        const rBot = Math.round(botRowF);
+
+        for (let r = rTop; r <= rBot; r++) {
+          if (r < 0 || r >= rows) continue;
+          const dy = offsetY + r * lineH;
+
+          // Upper lip & tooth row
+          if (r === rTop) {
+            ctx.fillStyle = "rgb(254,211,179)";
+            ctx.fillText(Math.abs(nx) > 0.8 ? (nx < 0 ? "\\" : "/") : "=", offsetX + c * charW, dy);
+          } else if (r === rTop + 1 && Math.abs(nx) < 0.86) {
+            // Alternating grinning teeth bars with dark gaps
+            if (lx % 2 === 0) {
+              ctx.fillStyle = "rgb(255,226,188)";
+              ctx.fillText("@", offsetX + c * charW, dy);
+            } else {
+              ctx.fillStyle = "rgba(194,77,23,0.45)";
+              ctx.fillText("|", offsetX + c * charW, dy);
+            }
+          } else if (r === rBot) {
+            ctx.fillStyle = laughing ? "rgb(232,120,64)" : "rgb(224,158,112)";
+            ctx.fillText(Math.abs(nx) > 0.82 ? (nx < 0 ? "/" : "\\") : "=", offsetX + c * charW, dy);
+          } else if (r === rBot - 1 && rBot - rTop >= 3 && Math.abs(nx) < 0.78) {
+            if (lx % 2 === 1) {
+              ctx.fillStyle = "rgb(254,211,179)";
+              ctx.fillText("M", offsetX + c * charW, dy);
+            } else {
+              ctx.fillStyle = "rgba(194,77,23,0.35)";
+              ctx.fillText("|", offsetX + c * charW, dy);
+            }
+          } else if (Math.abs(nx) > 0.88) {
+            ctx.fillStyle = "rgba(254,211,179,0.75)";
+            ctx.fillText(nx < 0 ? "(" : ")", offsetX + c * charW, dy);
+          }
+        }
+      }
+
+      // Eerie flickering ASCII laugh bursts around cheeks
+      if (laughing) {
+        const tickId = ((e - 0.95) * 6) | 0;
+        const spots = [
+          [-0.58, -0.14], [0.48, -0.12], [-0.62, 0.14], [0.52, 0.16], [-0.26, -0.28], [0.22, -0.26]
+        ];
+        for (let i = 0; i < spots.length; i++) {
+          if ((tickId + i) % 3 !== 0) continue;
+          const [sx, sy] = spots[i];
+          const gx = offsetX + (cols * 0.5 + sx * faceW * 0.95) * charW;
+          const gy = offsetY + (mCenterRow + sy * faceW * 0.45) * lineH;
+          ctx.fillStyle = `rgba(254,211,179,${0.32 + 0.35 * jawOpen})`;
+          ctx.fillText(i % 2 === 0 ? "HA" : "ha", gx, gy);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // 11x9 pure-ASCII standby icon glyph (open circle + top vertical stem)
+    const SLEEP_GLYPH = [
+      "     |     ",
+      "   . | .   ",
+      "  =  |  =  ",
+      " M   |   M ",
+      " B   '   B ",
+      " B       B ",
+      "  M     M  ",
+      "   B===B   ",
+      "     @     ",
+    ];
+
+    function hslToRgb(h, s, l) {
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+    }
+
+    function playNoteHz(freq, dur = 0.45, vol = 0.09) {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.002;
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(1400, t);
+        lp.frequency.exponentialRampToValueAtTime(360, t + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        lp.connect(g);
+        g.connect(ac.destination);
+        for (const [type, det] of [["triangle", -3], ["sawtooth", 3]]) {
+          const o = ac.createOscillator();
+          o.type = type;
+          o.frequency.setValueAtTime(freq, t);
+          o.detune.setValueAtTime(det, t);
+          o.connect(lp);
+          o.start(t);
+          o.stop(t + dur + 0.02);
+        }
+      } catch {}
+    }
+
+    function clearCenterModes(restoreInput = true) {
+      eyesEvent = null;
+      boltEvent = null;
+      grinEvent = null;
+      centerBanner = null;
+      keysToy = null;
+      paintToy = null;
+      wormToy = null;
+      fxObj = null;
+      burstObj = null;
+      closePinGate(false);
+      stopArena(false);
+      if (burnEvent) {
+        burnEvent = null;
+        activeSdfs = sdfsA;
+        setPalette("default");
+      }
+      if (restoreInput) {
+        form.classList.remove("dimmed");
+        input.disabled = false;
+      }
+    }
+
+    function createBurst() {
+      const parts = [];
+      const chars = ["@", "M", "B", "8", "#", "$", "&", "*", "+"];
+      for (let i = 0; i < 155; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.random() * Math.min(width, height) * 0.22;
+        const spd = 120 + Math.random() * 290;
+        const mat = Math.random() < 0.55 ? 0 : (Math.random() < 0.7 ? 1 : 2);
+        parts.push({
+          ox: width * 0.5 + Math.cos(ang) * rad,
+          oy: height * 0.46 + Math.sin(ang) * rad,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 40,
+          rot: (Math.random() - 0.5) * 6,
+          col: getBaseColor(mat),
+          ch: chars[(Math.random() * chars.length) | 0],
+        });
+      }
+      return { elapsed: 0, parts };
+    }
+
+    function renderBurst() {
+      if (!burstObj) return;
+      const e = burstObj.elapsed;
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      for (const p of burstObj.parts) {
+        let px, py, a = 1;
+        if (e < 1.9) {
+          const t = e;
+          px = p.ox + p.vx * t * (1 - t * 0.18);
+          py = p.oy + p.vy * t + 180 * t * t;
+          a = 1;
+        } else {
+          const r = smoothstep(Math.min(1, (e - 1.9) / 1.35));
+          const sx = p.ox + p.vx * 1.9 * (1 - 1.9 * 0.18);
+          const sy = p.oy + p.vy * 1.9 + 180 * 1.9 * 1.9;
+          px = sx + (p.ox - sx) * r;
+          py = sy + (p.oy - sy) * r;
+          a = 1 - r * 0.2;
+        }
+        ctx.globalAlpha = a;
+        ctx.fillStyle = `rgb(${p.col[0]},${p.col[1]},${p.col[2]})`;
+        ctx.fillText(p.ch, px, py);
+      }
+      ctx.restore();
+    }
+
+    function renderTrail(dt) {
+      if (trailPts.length === 0) return;
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      const alive = [];
+      for (const tp of trailPts) {
+        tp.age += dt;
+        if (tp.age >= tp.life) continue;
+        tp.y -= 18 * dt;
+        alive.push(tp);
+        const p = tp.age / tp.life;
+        ctx.globalAlpha = (1 - p) * 0.85;
+        ctx.fillStyle = p < 0.35 ? "rgb(255,226,188)" : "rgb(194,77,23)";
+        ctx.fillText(tp.ch, tp.x, tp.y);
+      }
+      trailPts = alive;
+      ctx.restore();
+    }
+
+    function renderKeysToy(dt) {
+      if (!keysToy) return;
+      const count = KEYS_NOTES.length;
+      const kw = Math.min(72, Math.floor((width - 40) / count));
+      const kh = Math.min(190, Math.round(height * 0.32));
+      const totalW = kw * count;
+      const bx = Math.floor((width - totalW) * 0.5);
+      const by = Math.floor(height * 0.44 - kh * 0.5);
+
+      ctx.save();
+      ctx.font = `700 ${Math.max(11, Math.min(16, Math.floor(kw * 0.28)))}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+
+      ctx.fillStyle = "rgba(254,211,179,0.5)";
+      ctx.fillText("[A-K]   [ESC]", width * 0.5, by - 22);
+
+      for (let i = 0; i < count; i++) {
+        keysToy.lit[i] = Math.max(0, keysToy.lit[i] - dt * 2.8);
+        const l = keysToy.lit[i];
+        const x = bx + i * kw;
+        const pressY = l * 6;
+        ctx.fillStyle = l > 0.05
+          ? `rgba(254,211,179,${(0.18 + l * 0.42).toFixed(2)})`
+          : "rgba(18,6,2,0.75)";
+        ctx.fillRect(x + 2, by + pressY, kw - 4, kh - pressY);
+        ctx.strokeStyle = l > 0.05 ? "rgb(255,232,200)" : "rgba(194,77,23,0.68)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 2, by + pressY, kw - 4, kh - pressY);
+
+        ctx.fillStyle = l > 0.05 ? "rgb(255,244,214)" : "rgba(254,211,179,0.78)";
+        ctx.fillText(KEYS_NOTES[i].label, x + kw * 0.5, by + kh - 26 + pressY * 0.4);
+        ctx.fillStyle = l > 0.05 ? "rgb(255,226,188)" : "rgba(194,77,23,0.55)";
+        ctx.fillText(l > 0.25 ? "@" : "=", x + kw * 0.5, by + 26 + pressY * 0.4);
+      }
+      ctx.restore();
+    }
+
+    function pressKeyNote(idx) {
+      if (!keysToy || idx < 0 || idx >= KEYS_NOTES.length) return;
+      keysToy.lit[idx] = 1.0;
+      playNoteHz(KEYS_NOTES[idx].f, 0.55, 0.09);
+    }
+
+    function renderPaintToy() {
+      if (!paintToy) return;
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(254,211,179,0.45)";
+      ctx.fillText("[C] CLEAR   [ESC] EXIT", offsetX + 8, offsetY + 8);
+      for (const [, cell] of paintToy.cells) {
+        ctx.fillStyle = cell.col;
+        ctx.fillText(cell.ch, offsetX + cell.c * charW, offsetY + cell.r * lineH);
+      }
+      ctx.restore();
+    }
+
+    function startWormToy() {
+      const W = 32, H = 16;
+      wormToy = {
+        W, H,
+        body: [{ x: 16, y: 8 }, { x: 15, y: 8 }, { x: 14, y: 8 }],
+        dir: { x: 1, y: 0 },
+        nextDir: { x: 1, y: 0 },
+        food: { x: 24, y: 8 },
+        score: 0,
+        acc: 0,
+        dead: false,
+      };
+      form.classList.add("dimmed");
+      input.disabled = true;
+      const tp = document.getElementById("touchPad");
+      if (tp) { tp.classList.add("active"); tp.setAttribute("aria-hidden", "false"); }
+    }
+
+    function spawnWormFood() {
+      const w = wormToy;
+      for (let i = 0; i < 80; i++) {
+        const fx = 1 + ((Math.random() * (w.W - 2)) | 0);
+        const fy = 1 + ((Math.random() * (w.H - 2)) | 0);
+        if (!w.body.some((b) => b.x === fx && b.y === fy)) {
+          w.food = { x: fx, y: fy };
+          return;
+        }
+      }
+    }
+
+    function stepWormToy(dt) {
+      if (!wormToy || wormToy.dead) return;
+      const w = wormToy;
+      w.acc += dt;
+      const stepDt = Math.max(0.065, 0.13 - w.score * 0.003);
+      if (w.acc < stepDt) return;
+      w.acc -= stepDt;
+      w.dir = w.nextDir;
+      const head = { x: w.body[0].x + w.dir.x, y: w.body[0].y + w.dir.y };
+      if (head.x <= 0 || head.x >= w.W - 1 || head.y <= 0 || head.y >= w.H - 1 || w.body.some((b) => b.x === head.x && b.y === head.y)) {
+        w.dead = true;
+        playShatter();
+        return;
+      }
+      w.body.unshift(head);
+      if (head.x === w.food.x && head.y === w.food.y) {
+        w.score++;
+        playNoteHz(392 + Math.min(260, w.score * 18), 0.18, 0.07);
+        spawnWormFood();
+      } else {
+        w.body.pop();
+      }
+    }
+
+    function renderWormToy(now) {
+      if (!wormToy) return;
+      const w = wormToy;
+      const maxFS = Math.max(10, Math.min(18, Math.floor(Math.min((width - 36) / (w.W * 0.62), (height - 130) / ((w.H + 3) * 1.18)))));
+      const wFont = `700 ${maxFS}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.save();
+      ctx.font = wFont;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      const cw = Math.max(6, ctx.measureText("M").width);
+      const lh = maxFS * 1.16;
+      const bx = Math.floor((width - w.W * cw) * 0.5);
+      const by = Math.floor((height - w.H * lh) * 0.44);
+      ctx.fillStyle = "rgba(7,2,0,0.85)";
+      ctx.fillRect(bx - 8, by - lh * 1.6, w.W * cw + 16, w.H * lh + lh * 2.0);
+      ctx.fillStyle = "rgba(254,211,179,0.82)";
+      ctx.fillText(`SCORE:${String(w.score).padStart(3, "0")}${w.dead ? "   [R]" : ""}`, bx, by - lh * 1.25);
+      const hint = "[ESC]";
+      ctx.fillStyle = "rgba(254,211,179,0.4)";
+      ctx.fillText(hint, bx + (w.W - hint.length) * cw, by - lh * 1.25);
+
+      ctx.fillStyle = "rgb(194,77,23)";
+      for (let x = 0; x < w.W; x++) {
+        ctx.fillText("#", bx + x * cw, by);
+        ctx.fillText("#", bx + x * cw, by + (w.H - 1) * lh);
+      }
+      for (let y = 1; y < w.H - 1; y++) {
+        ctx.fillText("#", bx, by + y * lh);
+        ctx.fillText("#", bx + (w.W - 1) * cw, by + y * lh);
+      }
+
+      const blink = ((now / 180) | 0) % 2 === 0;
+      ctx.fillStyle = blink ? "rgb(255,232,196)" : "rgb(232,120,56)";
+      ctx.fillText("@", bx + w.food.x * cw, by + w.food.y * lh);
+
+      w.body.forEach((b, i) => {
+        ctx.fillStyle = w.dead ? "rgb(224,72,38)" : (i === 0 ? "rgb(255,236,204)" : "rgb(254,211,179)");
+        ctx.fillText(i === 0 ? "M" : "O", bx + b.x * cw, by + b.y * lh);
+      });
+      ctx.restore();
+    }
+
+    function startFx(kind, dur) {
+      const data = {};
+      if (kind === "e28") {
+        // DOOM-style ASCII flame buffer
+        const fw = Math.min(84, cols);
+        const fh = Math.min(28, rows);
+        data.fw = fw; data.fh = fh;
+        data.buf = new Uint8Array(fw * fh);
+      } else if (kind === "e29") {
+        data.stars = Array.from({ length: 140 }, () => ({
+          x: (Math.random() - 0.5) * 2.2,
+          y: (Math.random() - 0.5) * 2.2,
+          z: Math.random() * 1.0 + 0.05,
+        }));
+      } else if (kind === "e30") {
+        data.blips = Array.from({ length: 6 }, () => ({
+          a: Math.random() * Math.PI * 2,
+          r: 0.25 + Math.random() * 0.68,
+        }));
+      } else if (kind === "e36") {
+        data.rockets = [];
+        data.next = 0;
+      } else if (kind === "e37") {
+        data.drops = Array.from({ length: 110 }, () => ({
+          x: Math.random(), y: Math.random(), v: 0.9 + Math.random() * 0.7,
+        }));
+        data.flash = 0;
+        data.boltX = 0.5;
+      } else if (kind === "e38") {
+        data.pts = Array.from({ length: 95 }, () => ({
+          a: Math.random() * Math.PI * 2,
+          r: 0.1 + Math.random() * 0.95,
+          spd: 0.8 + Math.random() * 1.1,
+        }));
+      } else if (kind === "e41") {
+        data.colsY = Array.from({ length: Math.min(90, cols) }, () => Math.random() * rows);
+        data.colsV = Array.from({ length: Math.min(90, cols) }, () => 8 + Math.random() * 18);
+      }
+      fxObj = { kind, elapsed: 0, dur, data };
+    }
+
+    function renderFx(now, dt) {
+      if (!fxObj) return;
+      const fx = fxObj;
+      const e = fx.elapsed;
+      const dur = fx.dur;
+      const k = fx.kind;
+      const d = fx.data;
+      const fade = e < 0.22 ? smoothstep(e / 0.22) : (e > dur - 0.45 ? Math.max(0, 1 - smoothstep((e - (dur - 0.45)) / 0.45)) : 1);
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.globalAlpha = fade;
+
+      if (k === "e28") {
+        // Blazing ASCII fire wall
+        const { fw, fh, buf } = d;
+        const ramp = " .:-=+*#%@";
+        const colsF = [
+          "rgb(40,8,0)", "rgb(110,20,4)", "rgb(180,42,8)", "rgb(230,88,18)",
+          "rgb(255,142,36)", "rgb(255,204,92)", "rgb(255,244,200)"
+        ];
+        for (let x = 0; x < fw; x++) buf[(fh - 1) * fw + x] = e < dur - 0.7 ? (Math.random() < 0.72 ? 9 : 6) : 0;
+        for (let y = 0; y < fh - 1; y++) {
+          for (let x = 0; x < fw; x++) {
+            const nx = Math.max(0, Math.min(fw - 1, x + ((Math.random() * 3) | 0) - 1));
+            const src = buf[(y + 1) * fw + nx];
+            buf[y * fw + x] = src > 0 ? Math.max(0, src - ((Math.random() < 0.42) ? 1 : 0)) : 0;
+          }
+        }
+        const ox = Math.floor((cols - fw) * 0.5);
+        const oy = rows - fh;
+        for (let y = 0; y < fh; y++) {
+          for (let x = 0; x < fw; x++) {
+            const v = buf[y * fw + x];
+            if (v <= 1) continue;
+            ctx.fillStyle = colsF[Math.min(colsF.length - 1, Math.floor((v / 9) * colsF.length))];
+            ctx.fillText(ramp[v], offsetX + (ox + x) * charW, offsetY + (oy + y) * lineH);
+          }
+        }
+      } else if (k === "e29") {
+        // 3D hyperspace starfield warp
+        for (const s of d.stars) {
+          s.z -= dt * 1.15;
+          if (s.z <= 0.04) {
+            s.x = (Math.random() - 0.5) * 2.2;
+            s.y = (Math.random() - 0.5) * 2.2;
+            s.z = 1.05;
+          }
+          const px = width * 0.5 + (s.x / s.z) * width * 0.42;
+          const py = height * 0.46 + (s.y / s.z) * height * 0.42;
+          const ch = s.z < 0.25 ? "@" : (s.z < 0.5 ? "*" : (s.z < 0.78 ? "+" : "."));
+          ctx.fillStyle = s.z < 0.35 ? "rgb(255,232,196)" : "rgb(254,211,179)";
+          ctx.fillText(ch, px, py);
+        }
+      } else if (k === "e30") {
+        // Rotating ASCII sonar radar
+        const R = Math.min(rows * 0.38, cols * 0.24);
+        const cx = cols * 0.5;
+        const cy = rows * 0.46;
+        const ang = e * 2.4;
+        const aspect = charW / lineH;
+        for (let r = Math.floor(cy - R); r <= Math.ceil(cy + R); r++) {
+          for (let c = Math.floor(cx - R / aspect); c <= Math.ceil(cx + R / aspect); c++) {
+            const dx = (c - cx) * aspect;
+            const dy = r - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > R + 0.4) continue;
+            const a = Math.atan2(dy, dx);
+            const diff = ((ang - a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            if (Math.abs(dist - R) < 0.45 || Math.abs(dist - R * 0.66) < 0.35 || Math.abs(dist - R * 0.33) < 0.32) {
+              ctx.fillStyle = "rgba(112,255,152,0.32)";
+              ctx.fillText(".", offsetX + c * charW, offsetY + r * lineH);
+            } else if (diff < 0.22) {
+              ctx.fillStyle = `rgba(112,255,152,${(0.9 - diff * 3.2).toFixed(2)})`;
+              ctx.fillText(diff < 0.06 ? "@" : "=", offsetX + c * charW, offsetY + r * lineH);
+            }
+          }
+        }
+        for (const bl of d.blips) {
+          const diff = ((ang - bl.a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if (diff < 1.8) {
+            const bx = cx + (Math.cos(bl.a) * bl.r * R) / aspect;
+            const by = cy + Math.sin(bl.a) * bl.r * R;
+            ctx.fillStyle = `rgba(255,232,196,${Math.max(0, 1 - diff / 1.8).toFixed(2)})`;
+            ctx.fillText("@", offsetX + bx * charW, offsetY + by * lineH);
+          }
+        }
+      } else if (k === "e31") {
+        // 3-layer harmonic sine waves
+        const layers = [
+          { amp: 4.5, freq: 0.14, spd: 3.4, ch: "~", col: "rgb(254,211,179)" },
+          { amp: 6.0, freq: 0.09, spd: -2.2, ch: "=", col: "rgb(194,77,23)" },
+          { amp: 3.0, freq: 0.22, spd: 4.6, ch: "*", col: "rgb(255,232,196)" },
+        ];
+        for (const ly of layers) {
+          ctx.fillStyle = ly.col;
+          for (let c = 0; c < cols; c++) {
+            const r = rows * 0.46 + Math.sin(c * ly.freq + e * ly.spd) * ly.amp;
+            ctx.fillText(ly.ch, offsetX + c * charW, offsetY + r * lineH);
+          }
+        }
+      } else if (k === "e33") {
+        // Beating ASCII heart
+        const beat = Math.pow(Math.abs(Math.sin(e * 4.4)), 6) * 0.14 + 0.94;
+        const aspect = charW / lineH;
+        const sc = Math.min(rows * 0.032, cols * 0.019) * beat;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = ((c - cols * 0.5) * aspect) / (sc * 10);
+            const y = -((r - rows * 0.44) / (sc * 10));
+            const eq = Math.pow(x * x + y * y - 1, 3) - x * x * y * y * y;
+            if (eq <= 0) {
+              ctx.fillStyle = eq > -0.18 ? "rgb(255,148,96)" : "rgb(214,62,28)";
+              ctx.fillText(eq > -0.25 ? "@" : "M", offsetX + c * charW, offsetY + r * lineH);
+            }
+          }
+        }
+      } else if (k === "e34") {
+        // Glitching ASCII skull
+        const skull = [
+          "   .@@@@@@@@.   ",
+          "  @@@@@@@@@@@@  ",
+          " @@@  @@@@  @@@ ",
+          " @@@  @@@@  @@@ ",
+          "  @@@@@@@@@@@@  ",
+          "   @@@ @@ @@@   ",
+          "    @@@@@@@@    ",
+          "    |M|M|M|M|   ",
+          "    '====='     ",
+        ];
+        const jx = Math.random() < 0.25 ? (Math.random() - 0.5) * 10 : 0;
+        const sc = Math.min(2, Math.max(1, Math.floor(cols / 40)));
+        const sh = skull.length * sc;
+        const sw = skull[0].length * sc;
+        const ox = Math.floor((cols - sw) * 0.5);
+        const oy = Math.floor(rows * 0.43 - sh * 0.5);
+        for (let r = 0; r < skull.length; r++) {
+          for (let c = 0; c < skull[r].length; c++) {
+            const ch = skull[r][c];
+            if (ch === " ") continue;
+            ctx.fillStyle = (r === 2 || r === 3) && (c === 4 || c === 5 || c === 10 || c === 11)
+              ? "rgb(255,82,36)"
+              : "rgb(254,211,179)";
+            for (let sy = 0; sy < sc; sy++) {
+              for (let sx = 0; sx < sc; sx++) {
+                ctx.fillText(ch, offsetX + (ox + c * sc + sx) * charW + jx, offsetY + (oy + r * sc + sy) * lineH);
+              }
+            }
+          }
+        }
+        // Glowing ember eyes inside sockets
+        ctx.fillStyle = "rgb(255,96,38)";
+        ctx.fillText("@", offsetX + (ox + 4.5 * sc) * charW + jx, offsetY + (oy + 2.5 * sc) * lineH);
+        ctx.fillText("@", offsetX + (ox + 10.5 * sc) * charW + jx, offsetY + (oy + 2.5 * sc) * lineH);
+      } else if (k === "e35") {
+        // ASCII UFO flyby with tractor beam
+        const p = e / dur;
+        const uX = -0.15 + p * 1.3;
+        const uY = height * 0.22 + Math.sin(e * 4) * 12;
+        const ufo = [
+          "    .===.    ",
+          "  _/ooooo\\_  ",
+          "<====@@@====>",
+          "  '-------'  ",
+        ];
+        // Tractor beam
+        ctx.fillStyle = "rgba(188,255,206,0.22)";
+        const bx = uX * width;
+        for (let r = 2; r < 14; r++) {
+          const spread = r * 5;
+          for (let x = -spread; x <= spread; x += charW * 1.4) {
+            if (Math.random() < 0.35) ctx.fillText(":", bx + x, uY + r * lineH * 1.3);
+          }
+        }
+        ctx.fillStyle = "rgb(254,211,179)";
+        ufo.forEach((ln, r) => {
+          ctx.fillText(ln, bx - (ln.length * charW) * 0.5, uY + r * lineH);
+        });
+      } else if (k === "e36") {
+        // ASCII fireworks starbursts
+        if (e >= d.next && e < dur - 1.0) {
+          d.next += 0.62;
+          const ox = width * (0.2 + Math.random() * 0.6);
+          const oy = height * (0.18 + Math.random() * 0.42);
+          const hue = Math.random() * 360;
+          const rgb = hslToRgb(hue, 0.9, 0.72);
+          const pts = [];
+          for (let i = 0; i < 24; i++) {
+            const a = (Math.PI * 2 * i) / 24;
+            const v = 70 + Math.random() * 90;
+            pts.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: 0.9 + Math.random() * 0.4, rgb });
+          }
+          d.rockets.push(...pts);
+          const _ac = getAudio();
+          if (_ac) {
+            try { playNoiseBurst(_ac, _ac.destination, 0.14, 520, 0.08, _ac.currentTime); } catch {}
+          }
+        }
+        const alive = [];
+        for (const p of d.rockets) {
+          p.age += dt;
+          if (p.age >= p.life) continue;
+          p.vy += 120 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          alive.push(p);
+          const pr = p.age / p.life;
+          ctx.globalAlpha = fade * (1 - pr);
+          ctx.fillStyle = `rgb(${p.rgb[0]},${p.rgb[1]},${p.rgb[2]})`;
+          ctx.fillText(pr < 0.3 ? "@" : (pr < 0.65 ? "*" : "."), p.x, p.y);
+        }
+        d.rockets = alive;
+      } else if (k === "e37") {
+        // Rainstorm + lightning bolts
+        if ((Math.abs(e - 1.1) < 0.06) || (Math.abs(e - 2.6) < 0.06)) {
+          d.flash = 1.0;
+          d.boltX = 0.25 + Math.random() * 0.5;
+        }
+        if (d.flash > 0) {
+          d.flash = Math.max(0, d.flash - dt * 3.8);
+          ctx.fillStyle = `rgba(255,244,224,${(d.flash * 0.18).toFixed(2)})`;
+          ctx.fillRect(0, 0, width, height);
+          let bx = d.boltX * width;
+          ctx.fillStyle = `rgba(255,248,230,${d.flash.toFixed(2)})`;
+          for (let r = 0; r < rows * 0.72; r++) {
+            bx += (Math.random() - 0.5) * charW * 2.2;
+            ctx.fillText(Math.random() < 0.5 ? "\\" : "/", bx, offsetY + r * lineH);
+          }
+        }
+        ctx.fillStyle = "rgba(182,196,220,0.65)";
+        for (const dr of d.drops) {
+          dr.y += dr.v * dt;
+          dr.x -= dr.v * 0.24 * dt;
+          if (dr.y > 1.05 || dr.x < -0.05) { dr.y = -0.04; dr.x = Math.random() * 1.15; }
+          ctx.fillText("/", dr.x * width, dr.y * height);
+        }
+      } else if (k === "e38") {
+        // Swirling ASCII vortex
+        const aspect = charW / lineH;
+        const maxR = Math.min(rows * 0.42, cols * 0.28);
+        for (const p of d.pts) {
+          p.r -= dt * 0.28 * p.spd;
+          p.a += dt * (1.8 + (1 - p.r) * 3.4);
+          if (p.r < 0.04) { p.r = 1.0; p.a = Math.random() * Math.PI * 2; }
+          const x = cols * 0.5 + (Math.cos(p.a) * p.r * maxR) / aspect;
+          const y = rows * 0.46 + Math.sin(p.a) * p.r * maxR;
+          ctx.fillStyle = p.r < 0.3 ? "rgb(255,232,196)" : (p.r < 0.65 ? "rgb(254,211,179)" : "rgb(194,77,23)");
+          ctx.fillText(p.r < 0.3 ? "@" : (p.r < 0.6 ? "*" : "."), offsetX + x * charW, offsetY + y * lineH);
+        }
+      } else if (k === "e39") {
+        // Rotating 3D ASCII DNA double helix
+        const cx = cols * 0.5;
+        const amp = Math.min(14, cols * 0.14);
+        for (let r = 2; r < rows - 4; r++) {
+          const a = r * 0.34 + e * 3.0;
+          const x1 = cx + Math.sin(a) * amp;
+          const x2 = cx - Math.sin(a) * amp;
+          const z1 = Math.cos(a);
+          if (r % 2 === 0) {
+            const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+            ctx.fillStyle = "rgba(194,77,23,0.65)";
+            for (let x = Math.floor(minX) + 1; x < Math.floor(maxX); x++) {
+              ctx.fillText("-", offsetX + x * charW, offsetY + r * lineH);
+            }
+          }
+          ctx.fillStyle = z1 > 0 ? "rgb(255,232,196)" : "rgb(194,77,23)";
+          ctx.fillText(z1 > 0 ? "@" : "o", offsetX + x1 * charW, offsetY + r * lineH);
+          ctx.fillStyle = z1 <= 0 ? "rgb(255,232,196)" : "rgb(194,77,23)";
+          ctx.fillText(z1 <= 0 ? "@" : "o", offsetX + x2 * charW, offsetY + r * lineH);
+        }
+      } else if (k === "e40") {
+        // Single giant ASCII eye actively tracking mouse cursor
+        const lx = (ptrX - 0.5) * 2;
+        const ly = (ptrY - 0.45) * 2;
+        const eW = Math.min(36, Math.max(20, Math.round(cols * 0.30)));
+        const eH = Math.max(9, Math.round(eW * 0.42));
+        const scX = Math.floor((cols - eW) * 0.5);
+        const cr = Math.floor(rows * 0.45);
+        const halfR = Math.ceil(eH * 0.55);
+        const irisR = eH * 0.46;
+        for (let dr = -halfR; dr <= halfR; dr++) {
+          const r = cr + dr;
+          if (r < 0 || r >= rows) continue;
+          for (let x = 0; x < eW; x++) {
+            const c = scX + x;
+            const nx = (x - (eW - 1) * 0.5) / (eW * 0.5);
+            if (Math.abs(nx) > 1) continue;
+            const lid = Math.pow(Math.max(0, 1 - nx * nx), 0.7) * eH * 0.52;
+            if (Math.abs(dr) > lid + 0.5) continue;
+            if (Math.abs(dr) > lid - 0.6) {
+              ctx.fillStyle = "rgb(254,211,179)";
+              ctx.fillText(dr < 0 ? "=" : "_", offsetX + c * charW, offsetY + r * lineH);
+              continue;
+            }
+            const gx = (x - (eW - 1) * 0.5 - lx * eW * 0.16) * (charW / lineH);
+            const gy = dr - ly * eH * 0.16;
+            const dist = Math.hypot(gx, gy);
+            if (Math.hypot(gx + irisR * 0.3, gy + irisR * 0.3) < 0.65) {
+              ctx.fillStyle = "#fff8ee";
+              ctx.fillText("@", offsetX + c * charW, offsetY + r * lineH);
+            } else if (dist < irisR * 0.46) {
+              continue;
+            } else if (dist < irisR) {
+              ctx.fillStyle = "rgb(220,88,28)";
+              ctx.fillText(dist > irisR - 0.7 ? "#" : "$", offsetX + c * charW, offsetY + r * lineH);
+            } else {
+              ctx.fillStyle = "rgb(254,211,179)";
+              ctx.fillText("B", offsetX + c * charW, offsetY + r * lineH);
+            }
+          }
+        }
+      } else if (k === "e41") {
+        // Falling 0/1 binary cascade
+        const n = d.colsY.length;
+        const stepC = Math.max(1, Math.floor(cols / n));
+        for (let i = 0; i < n; i++) {
+          d.colsY[i] = (d.colsY[i] + d.colsV[i] * dt) % (rows + 8);
+          const c = i * stepC;
+          for (let t = 0; t < 10; t++) {
+            const r = Math.floor(d.colsY[i]) - t;
+            if (r < 0 || r >= rows) continue;
+            ctx.fillStyle = t === 0
+              ? "rgb(255,244,214)"
+              : `rgba(112,255,152,${Math.max(0.08, 0.85 - t * 0.085).toFixed(2)})`;
+            ctx.fillText(Math.random() < 0.5 ? "0" : "1", offsetX + c * charW, offsetY + r * lineH);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function renderSleep(now) {
+      if (!sleepEvent) return;
+      const e = sleepEvent.elapsed;
+      const fadeBg = smoothstep(Math.min(1, e / 0.9));
+
+      ctx.save();
+      ctx.globalAlpha = fadeBg;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, width, height);
+
+      // Pure-ASCII standby icon fades in once screen goes dark
+      if (e > 0.6) {
+        const iconAlpha = smoothstep(Math.min(1, (e - 0.6) / 0.65));
+        const breathe = 0.65 + 0.35 * Math.sin(now * 0.0024);
+        const fs = Math.max(12, Math.min(20, Math.round(Math.min(width, height) / 34)));
+        const sFont = `700 ${fs}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+        ctx.font = sFont;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+
+        const sCW = Math.max(7, ctx.measureText("M").width);
+        const sLH = fs * 1.15;
+        const gRows = SLEEP_GLYPH.length;
+        const gCols = SLEEP_GLYPH[0].length;
+        const cx = width * 0.5;
+        const cy = height * 0.48;
+        sleepEvent.btnR = Math.max(52, Math.max(gCols * sCW, gRows * sLH) * 0.72);
+
+        // Subtle outer glow ring on hover
+        if (sleepEvent.hover) {
+          ctx.shadowColor = "rgba(254, 211, 179, 0.55)";
+          ctx.shadowBlur = 22;
+        }
+
+        const baseAlpha = sleepEvent.hover ? 1.0 : (0.58 * breathe);
+        ctx.globalAlpha = iconAlpha * baseAlpha;
+        ctx.fillStyle = sleepEvent.hover ? "rgb(255, 226, 188)" : "rgb(194, 77, 23)";
+
+        for (let r = 0; r < gRows; r++) {
+          const line = SLEEP_GLYPH[r];
+          const py = cy + (r - (gRows - 1) * 0.5) * sLH;
+          for (let c = 0; c < gCols; c++) {
+            const ch = line[c];
+            if (ch === " ") continue;
+            const px = cx + (c - (gCols - 1) * 0.5) * sCW;
+            if (ch === "|" || ch === "@") {
+              ctx.fillStyle = sleepEvent.hover ? "rgb(255, 240, 214)" : "rgb(254, 211, 179)";
+            } else {
+              ctx.fillStyle = sleepEvent.hover ? "rgb(254, 211, 179)" : "rgb(194, 77, 23)";
+            }
+            ctx.fillText(ch, px, py);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function wakeFromSleep() {
+      if (!sleepEvent) return;
+      sleepEvent = null;
+      canvas.style.cursor = "";
+      activeSdfs = sdfsA;
+      setPalette("default");
+      logoAlphaSmooth = 0.0;
+      spinBoost = 1.0;
+      glitchTimer = 0.0;
+      form.classList.remove("dimmed");
+      input.disabled = false;
+      bootEvent = { elapsed: 0, dur: prefersReducedMotion ? 0.35 : 1.75, revealedUI: false, pulsed: false };
+      playSleepUp();
+    }
+
+    function renderBoot(now) {
+      if (!bootEvent) return;
+      const e = bootEvent.elapsed;
+      if (e > 1.48) return;
+
+      // Smooth stepped progress 0 -> 1 over 0..1.12s
+      const rawP = Math.max(0, Math.min(1, e / 1.12));
+      const eased = 1 - Math.pow(1 - rawP, 2.2);
+      const stepMicro = Math.sin(e * 28) * 0.012 * (rawP < 0.92 ? 1 : 0);
+      const pct = Math.max(0, Math.min(1, eased + stepMicro));
+      const pctInt = rawP >= 0.995 ? 100 : Math.min(99, Math.floor(pct * 100));
+
+      // Fade in 0..0.18s, dissolve/fade out 1.15..1.48s
+      let alpha = 1;
+      if (e < 0.18) alpha = smoothstep(e / 0.18);
+      else if (e > 1.15) alpha = Math.max(0, 1 - smoothstep((e - 1.15) / 0.33));
+      const dissolving = e > 1.15;
+      const dissolveAmt = dissolving ? (e - 1.15) / 0.33 : 0;
+
+      const fs = Math.max(10, Math.min(14, Math.round(Math.min(width, height) / 48)));
+      const bFont = `700 ${fs}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+
+      ctx.save();
+      ctx.font = bFont;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.globalAlpha = alpha;
+
+      const bCW = Math.max(6, ctx.measureText("M").width);
+      const bLH = fs * 1.65;
+      const cy = height * 0.46;
+
+      // 1) Header decode: random ASCII -> OCTOCRAB
+      const header = "OCTOCRAB";
+      const hSettle = Math.min(1, e / 0.72);
+      let hStr = "";
+      for (let i = 0; i < header.length; i++) {
+        if (dissolving && Math.random() < dissolveAmt * 0.85) {
+          hStr += DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0];
+        } else if (i / header.length < hSettle) {
+          hStr += header[i];
+        } else {
+          hStr += DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0];
+        }
+      }
+      const hSpaced = hStr.split("").join(" ");
+      const hX = Math.floor((width - hSpaced.length * bCW) * 0.5);
+      ctx.fillStyle = rawP >= 0.995 ? "rgb(255,226,188)" : "rgb(254,211,179)";
+      ctx.fillText(hSpaced, hX, cy - bLH * 1.35);
+
+      // 2) Crisp 24-cell ASCII progress bar: [@@@@@@@@####----] 072%
+      const barCells = width < 380 ? 18 : 24;
+      const filled = Math.round(pct * barCells);
+      const pctStr = " " + String(pctInt).padStart(3, "0") + "%";
+      const barTotalLen = barCells + 2 + pctStr.length;
+      const barStartX = Math.floor((width - barTotalLen * bCW) * 0.5);
+      const barY = cy;
+
+      // Left bracket
+      ctx.fillStyle = rawP >= 0.995 ? "rgb(255,226,188)" : "rgb(194,77,23)";
+      ctx.fillText("[", barStartX, barY);
+
+      for (let i = 0; i < barCells; i++) {
+        const px = barStartX + (i + 1) * bCW;
+        if (dissolving && Math.random() < dissolveAmt * 0.9) {
+          ctx.fillStyle = "rgba(254,211,179,0.55)";
+          ctx.fillText(DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0], px, barY);
+          continue;
+        }
+        if (i < filled) {
+          const isHead = i === filled - 1 && rawP < 0.995;
+          if (rawP >= 0.995) {
+            ctx.fillStyle = "rgb(255,232,200)";
+            ctx.fillText("@", px, barY);
+          } else if (isHead) {
+            ctx.fillStyle = "rgb(255,244,210)";
+            ctx.fillText(((now / 70) | 0) % 2 === 0 ? "#" : "$", px, barY);
+          } else if (i >= filled - 3) {
+            ctx.fillStyle = "rgb(254,211,179)";
+            ctx.fillText("M", px, barY);
+          } else {
+            ctx.fillStyle = "rgb(236,178,132)";
+            ctx.fillText("@", px, barY);
+          }
+        } else {
+          ctx.fillStyle = "rgba(194,77,23,0.38)";
+          ctx.fillText("-", px, barY);
+        }
+      }
+
+      // Right bracket + percentage
+      ctx.fillStyle = rawP >= 0.995 ? "rgb(255,226,188)" : "rgb(194,77,23)";
+      ctx.fillText("]", barStartX + (barCells + 1) * bCW, barY);
+      ctx.fillStyle = rawP >= 0.995 ? "rgb(255,232,200)" : "rgba(254,211,179,0.72)";
+      ctx.fillText(pctStr, barStartX + (barCells + 2) * bCW, barY);
+
+      // 3) Subtle technical telemetry line
+      const phaseLabel = rawP < 0.42 ? "SDF.MESH" : (rawP < 0.85 ? "RAY.FIELD" : "SIGNAL.OK");
+      const hex = ((Math.floor(pct * 65535)) & 0xffff).toString(16).toUpperCase().padStart(4, "0");
+      const tele = `${phaseLabel}  0x${hex}`;
+      const tFont = `400 ${Math.max(9, fs - 2)}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+      ctx.font = tFont;
+      const tCW = Math.max(5, ctx.measureText("M").width);
+      const tX = Math.floor((width - tele.length * tCW) * 0.5);
+      ctx.fillStyle = rawP >= 0.995 ? "rgba(254,211,179,0.72)" : "rgba(254,211,179,0.38)";
+      ctx.fillText(tele, tX, cy + bLH * 1.25);
+
+      ctx.restore();
+    }
+
+    function renderBg3DGrid() {
+      const horizFrac = 0.46 + Math.max(-0.12, Math.min(0.12, dragPitch * 0.14));
+      const horizRow = rows * horizFrac;
+      const halfC = (cols - 1) * 0.5;
+      const cellAspect = charW / lineH;
+      const panX = dragYaw * 0.85;
+      const bootBgFade = bootEvent ? smoothstep((bootEvent.elapsed - 0.25) / 1.15) : 1.0;
+      const overlayDim = ((eyesEvent || boltEvent || grinEvent || pinMode || centerBanner) ? 0.45 : (arenaEvent ? 0.25 : 1.0)) * bootBgFade;
+      if (overlayDim < 0.02) return;
+
+      let baseR = 182, baseG = 82, baseB = 34;
+      let nodeR = 242, nodeG = 186, nodeB = 146;
+      if (paletteMode === "retro") {
+        baseR = 140; baseG = 132; baseB = 169;
+        nodeR = 210; nodeG = 198; nodeB = 228;
+      } else if (paletteMode === "matrix") {
+        baseR = 36; baseG = 198; baseB = 92;
+        nodeR = 140; nodeG = 255; nodeB = 172;
+      } else if (paletteMode === "mono") {
+        baseR = 168; baseG = 168; baseB = 178;
+        nodeR = 224; nodeG = 224; nodeB = 232;
+      } else if (paletteMode === "invert") {
+        baseR = 126; baseG = 74; baseB = 46;
+        nodeR = 72; nodeG = 36; nodeB = 18;
+      }
+
+      const alphaStyles = [];
+      const nodeStyles = [];
+      for (let b = 0; b < 6; b++) {
+        const a = (0.05 + b * 0.05).toFixed(2);
+        alphaStyles.push(`rgba(${baseR},${baseG},${baseB},${a})`);
+        nodeStyles.push(`rgba(${nodeR},${nodeG},${nodeB},${Math.min(0.36, 0.07 + b * 0.058).toFixed(2)})`);
+      }
+
+      ctx.save();
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      let lastStyle = "";
+
+      for (let r = 0; r < rows; r++) {
+        const vy = (r - horizRow) / Math.max(8, rows * 0.48);
+        const avy = Math.abs(vy);
+        if (avy < 0.045) continue;
+
+        const isFloor = vy > 0;
+        const planeH = isFloor ? 1.55 : 1.75;
+        const z = planeH / avy;
+        if (z < 0.35 || z > 13.5) continue;
+
+        const depthFade = Math.exp(-z * 0.21) * (isFloor ? 1.0 : 0.55) * overlayDim;
+        if (depthFade < 0.05) continue;
+
+        // Soft fade near bottom prompt slot
+        const bottomFade = r > rows * 0.80 ? Math.max(0.22, 1 - (r - rows * 0.80) / (rows * 0.24)) : 1.0;
+
+        const wzRaw = z + bgScroll;
+        const fz = wzRaw - Math.floor(wzRaw);
+        const dz = Math.min(fz, 1 - fz);
+        const threshZ = Math.min(0.12, 0.034 * z);
+        const onZ = dz < threshZ;
+
+        const threshX = Math.min(0.11, 0.03 * z);
+        const drawY = offsetY + r * lineH;
+        const ry = (r - rows * 0.45) / (rows * 0.5);
+
+        for (let c = 0; c < cols; c++) {
+          const vx = ((c - halfC) * cellAspect) / Math.max(8, rows * 0.48);
+          const wxRaw = vx * z + panX;
+          const fx = wxRaw - Math.floor(wxRaw);
+          const dx = Math.min(fx, 1 - fx);
+          const onX = dx < threshX;
+          if (!onX && !onZ) continue;
+
+          // Center clearance behind hero 3D logo so foreground stays razor-sharp
+          const rx = (c - halfC) / (cols * 0.5);
+          const centerDist = Math.hypot(rx * 1.15, ry);
+          const centerClear = centerDist < 0.62 ? 0.35 + (centerDist / 0.62) * 0.65 : 1.0;
+
+          const intensity = depthFade * bottomFade * centerClear;
+          if (intensity < 0.06) continue;
+
+          let bucket = Math.min(5, Math.max(0, Math.floor(intensity * 5.99)));
+          let ch;
+          let useNode = false;
+
+          if (onX && onZ) {
+            if (z < 5.0) {
+              ch = "+";
+              useNode = true;
+            } else if (z < 9.0) {
+              ch = ":";
+            } else {
+              ch = ".";
+            }
+          } else if (onZ) {
+            ch = z < 6.5 ? "-" : ".";
+          } else {
+            // Perspective-slanted longitudinal rail
+            if (Math.abs(vx) < 0.09) {
+              ch = "|";
+            } else {
+              const slantRight = isFloor ? vx > 0 : vx < 0;
+              ch = slantRight ? "\\" : "/";
+            }
+            if (z > 8.5) ch = ".";
+          }
+
+          const style = useNode ? nodeStyles[bucket] : alphaStyles[bucket];
+          if (style !== lastStyle) {
+            ctx.fillStyle = style;
+            lastStyle = style;
+          }
+          ctx.fillText(ch, offsetX + c * charW, drawY);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // 3 handcrafted hardcore precision stages (exact 48x18 each)
+    const ARENA_W = 48;
+    const ARENA_H = 18;
+    const ARENA_STAGES = [
+      {
+        map: [
+          "################################################",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#...........................................E..#",
+          "#.........................................####.#",
+          "#......................................~~......#",
+          "#..............vvvvvvvv...........~~...........#",
+          "#..........................^...................#",
+          "#........................####..###.............#",
+          "#.S..#.........~~..~~~...#..#..#.#.............#",
+          "#####.....####.#...#.....#..#..#.#.............#",
+          "#...#^^^^^#..#.#^^^#^^^^^#^^#^^#.#^^^^^^^^^^^^^#",
+          "################################################",
+        ],
+        lasers: [],
+        drones: [],
+      },
+      {
+        map: [
+          "################################################",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#..............................................#",
+          "#.............................................E#",
+          "#..........................................####!",
+          "#...................###........###.............#",
+          "#.........................~~~........###.......#",
+          "#.S.....###..####..............................#",
+          "#####..........................................#",
+          "#..............................................#",
+          "#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
+          "################################################",
+        ].map((r) => r.replace(/!/g, "#")),
+        lasers: [
+          { col: 11, y0: 1, y1: 15, phase: 0.0 },
+          { col: 23, y0: 1, y1: 15, phase: 0.7 },
+          { col: 35, y0: 1, y1: 15, phase: 1.4 },
+        ],
+        drones: [
+          { x0: 14, x1: 19, y0: 10, y1: 10, speed: 5.5, phase: 0.0 },
+          { x0: 25, x1: 31, y0: 9, y1: 9, speed: 6.2, phase: 1.2 },
+          { x0: 36, x1: 41, y0: 12, y1: 12, speed: 6.5, phase: 2.1 },
+        ],
+      },
+      {
+        map: [
+          "################################################",
+          "#......#.......................................#",
+          "#......#............vvvvvvvvvvv................#",
+          "#......#.......................................#",
+          "#......#.......................................#",
+          "#......#.....#####..~~..~~..~~.................#",
+          "#......#>....#..................###............#",
+          "#......#.....#.......................~~......E.#",
+          "#......#....<#.............................####!",
+          "#......#.....#.................................#",
+          "#......#.....#.................................#",
+          "#......#.....#.................................#",
+          "#............#.................................#",
+          "#............#.................................#",
+          "#..S.........#.................................#",
+          "##############.................................#",
+          "#............#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#",
+          "################################################",
+        ].map((r) => r.replace(/!/g, "#")),
+        lasers: [
+          { col: 36, y0: 1, y1: 15, phase: 0.3 },
+        ],
+        drones: [
+          { x0: 20, x1: 31, y0: 4, y1: 4, speed: 5.0, phase: 0.0 },
+          { x0: 41, x1: 41, y0: 4, y1: 10, speed: 5.5, phase: 0.8 },
+        ],
+      },
+    ];
+
+    const arenaKeys = { left: false, right: false, jump: false };
+    let jumpPressedQueued = false;
+
+    function buildArenaStage(idx) {
+      const def = ARENA_STAGES[idx];
+      const grid = def.map.map((row) => row.split(""));
+      let sx = 2, sy = 14;
+      const crumbles = [];
+      for (let y = 0; y < ARENA_H; y++) {
+        for (let x = 0; x < ARENA_W; x++) {
+          if (grid[y][x] === "S") {
+            sx = x + 0.14;
+            sy = y + 0.14;
+            grid[y][x] = ".";
+          } else if (grid[y][x] === "~") {
+            crumbles.push({ x, y, timer: 0, state: "solid" }); // solid | shaking | gone
+          }
+        }
+      }
+      return {
+        idx,
+        grid,
+        sx,
+        sy,
+        crumbles,
+        lasers: def.lasers,
+        drones: def.drones,
+      };
+    }
+
+    function startArena(runToken) {
+      eyesEvent = null;
+      boltEvent = null;
+      grinEvent = null;
+      centerBanner = null;
+      closePinGate(false);
+      if (burnEvent) {
+        burnEvent = null;
+        activeSdfs = sdfsA;
+        setPalette("default");
+      }
+      hideReveal();
+      const st = buildArenaStage(0);
+      arenaEvent = {
+        stageIdx: 0,
+        stage: st,
+        x: st.sx,
+        y: st.sy,
+        vx: 0,
+        vy: 0,
+        onGround: false,
+        wallDir: 0, // -1 left wall, 1 right wall
+        coyote: 0,
+        jumpBuf: 0,
+        time: 0,
+        deaths: 0,
+        deadTimer: 0,
+        sparks: [],
+        runToken: typeof runToken === "string" ? runToken : "",
+        stageBusy: false,
+      };
+      arenaKeys.left = false;
+      arenaKeys.right = false;
+      arenaKeys.jump = false;
+      jumpPressedQueued = false;
+      form.classList.add("dimmed");
+      input.disabled = true;
+      const tp = document.getElementById("touchPad");
+      if (tp) {
+        tp.classList.add("active");
+        tp.setAttribute("aria-hidden", "false");
+      }
+    }
+
+    function stopArena(restoreInput = true) {
+      arenaEvent = null;
+      arenaKeys.left = false;
+      arenaKeys.right = false;
+      arenaKeys.jump = false;
+      jumpPressedQueued = false;
+      const tp = document.getElementById("touchPad");
+      if (tp) {
+        tp.classList.remove("active");
+        tp.setAttribute("aria-hidden", "true");
+      }
+      if (restoreInput) {
+        form.classList.remove("dimmed");
+        input.disabled = false;
+        setTimeout(() => input.focus(), 60);
+      }
+    }
+
+    function resetArenaStage(countDeath) {
+      if (!arenaEvent) return;
+      const st = buildArenaStage(arenaEvent.stageIdx);
+      arenaEvent.stage = st;
+      arenaEvent.x = st.sx;
+      arenaEvent.y = st.sy;
+      arenaEvent.vx = 0;
+      arenaEvent.vy = 0;
+      arenaEvent.onGround = false;
+      arenaEvent.wallDir = 0;
+      arenaEvent.coyote = 0;
+      arenaEvent.jumpBuf = 0;
+      arenaEvent.deadTimer = 0;
+      if (countDeath) arenaEvent.deaths++;
+    }
+
+    function killArenaPlayer() {
+      if (!arenaEvent || arenaEvent.deadTimer > 0) return;
+      arenaEvent.deadTimer = 0.28;
+      arenaEvent.deaths++;
+      const sparkChars = ["#", "*", "+", "."];
+      for (let i = 0; i < 16; i++) {
+        const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+        const spd = 4 + Math.random() * 10;
+        arenaEvent.sparks.push({
+          x: arenaEvent.x + 0.36,
+          y: arenaEvent.y + 0.42,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 3,
+          age: 0,
+          life: 0.32 + Math.random() * 0.24,
+          ch: sparkChars[i % sparkChars.length],
+        });
+      }
+      playShatter();
+    }
+
+    function isSolidTile(grid, tx, ty) {
+      if (tx < 0 || tx >= ARENA_W || ty < 0 || ty >= ARENA_H) return true;
+      const ch = grid[ty][tx];
+      return ch === "#" || ch === "~";
+    }
+
+    function laserActive(laser, t) {
+      const cycle = 2.1; // 0.95 off, 0.45 telegraph, 0.70 lethal
+      const m = (t + laser.phase) % cycle;
+      if (m < 0.95) return 0; // off
+      if (m < 1.40) return 1; // warning telegraph
+      return 2; // lethal
+    }
+
+    function dronePos(d, t) {
+      const u = 0.5 + 0.5 * Math.sin(t * (d.speed / Math.max(1, Math.hypot(d.x1 - d.x0, d.y1 - d.y0) * 1.4)) + d.phase);
+      return [d.x0 + (d.x1 - d.x0) * u, d.y0 + (d.y1 - d.y0) * u];
+    }
+
+    function stepArena(dt) {
+      if (!arenaEvent) return;
+      const g = arenaEvent;
+      g.time += dt;
+
+      // Update death sparks
+      const aliveSparks = [];
+      for (const s of g.sparks) {
+        s.age += dt;
+        if (s.age >= s.life) continue;
+        s.vy += 26 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        aliveSparks.push(s);
+      }
+      g.sparks = aliveSparks;
+
+      if (g.deadTimer > 0) {
+        g.deadTimer -= dt;
+        if (g.deadTimer <= 0) {
+          resetArenaStage(false);
+        }
+        return;
+      }
+
+      const PW = 0.72;
+      const PH = 0.84;
+      const MOVE_VX = 10.5;
+      const JUMP_VY = -16.8;
+      const GRAV_UP = 42.0;
+      const GRAV_DN = 52.0;
+      const grid = g.stage.grid;
+
+      // Update crumbling tiles
+      for (const cr of g.stage.crumbles) {
+        if (cr.state === "shaking") {
+          cr.timer += dt;
+          if (cr.timer >= 0.28) {
+            cr.state = "gone";
+            grid[cr.y][cr.x] = ".";
+          }
+        }
+      }
+
+      if (jumpPressedQueued) {
+        g.jumpBuf = 0.095;
+        jumpPressedQueued = false;
+      } else {
+        g.jumpBuf = Math.max(0, g.jumpBuf - dt);
+      }
+
+      const dir = (arenaKeys.right ? 1 : 0) - (arenaKeys.left ? 1 : 0);
+      const targetVx = dir * MOVE_VX;
+      const accel = g.onGround ? 85 : 62;
+      if (g.vx < targetVx) g.vx = Math.min(targetVx, g.vx + accel * dt);
+      else if (g.vx > targetVx) g.vx = Math.max(targetVx, g.vx - accel * dt);
+
+      if (g.onGround) g.coyote = 0.08;
+      else g.coyote = Math.max(0, g.coyote - dt);
+
+      // Jump / Wall-jump
+      if (g.jumpBuf > 0) {
+        if (g.coyote > 0) {
+          g.vy = JUMP_VY;
+          g.onGround = false;
+          g.coyote = 0;
+          g.jumpBuf = 0;
+          playHop();
+        } else if (g.wallDir !== 0) {
+          g.vx = -g.wallDir * 11.0;
+          g.vy = -16.0;
+          g.wallDir = 0;
+          g.jumpBuf = 0;
+          playHop();
+        }
+      }
+
+      // Variable jump cut
+      if (!arenaKeys.jump && g.vy < -6.5) {
+        g.vy *= Math.pow(0.28, dt * 8);
+      }
+
+      const grav = g.vy < 0 ? GRAV_UP : GRAV_DN;
+      g.vy = Math.min(24.0, g.vy + grav * dt);
+
+      // Wall slide cap
+      if (!g.onGround && g.wallDir !== 0 && g.vy > 4.2 && dir === g.wallDir) {
+        g.vy = 4.2;
+      }
+
+      // Sub-stepped axis-separated collision
+      const steps = 2;
+      const sdt = dt / steps;
+      g.onGround = false;
+      g.wallDir = 0;
+
+      for (let st = 0; st < steps; st++) {
+        // Horizontal
+        g.x += g.vx * sdt;
+        let x0 = Math.floor(g.x);
+        let x1 = Math.floor(g.x + PW);
+        let y0 = Math.floor(g.y + 0.04);
+        let y1 = Math.floor(g.y + PH - 0.04);
+        for (let ty = y0; ty <= y1; ty++) {
+          for (let tx = x0; tx <= x1; tx++) {
+            if (!isSolidTile(grid, tx, ty)) continue;
+            if (g.vx > 0) {
+              g.x = tx - PW - 0.001;
+              g.vx = 0;
+              g.wallDir = 1;
+            } else if (g.vx < 0) {
+              g.x = tx + 1 + 0.001;
+              g.vx = 0;
+              g.wallDir = -1;
+            }
+          }
+        }
+
+        // Check wall touch even when vx==0 for responsive wall-jumps
+        if (g.wallDir === 0 && !g.onGround) {
+          const cy0 = Math.floor(g.y + 0.1);
+          const cy1 = Math.floor(g.y + PH - 0.1);
+          for (let ty = cy0; ty <= cy1; ty++) {
+            if (isSolidTile(grid, Math.floor(g.x - 0.07), ty)) g.wallDir = -1;
+            if (isSolidTile(grid, Math.floor(g.x + PW + 0.07), ty)) g.wallDir = 1;
+          }
+        }
+
+        // Vertical
+        g.y += g.vy * sdt;
+        x0 = Math.floor(g.x + 0.04);
+        x1 = Math.floor(g.x + PW - 0.04);
+        y0 = Math.floor(g.y);
+        y1 = Math.floor(g.y + PH);
+        for (let ty = y0; ty <= y1; ty++) {
+          for (let tx = x0; tx <= x1; tx++) {
+            if (!isSolidTile(grid, tx, ty)) continue;
+            if (g.vy > 0) {
+              g.y = ty - PH - 0.001;
+              g.vy = 0;
+              g.onGround = true;
+              if (grid[ty][tx] === "~") {
+                const cr = g.stage.crumbles.find((c) => c.x === tx && c.y === ty);
+                if (cr && cr.state === "solid") cr.state = "shaking";
+              }
+            } else if (g.vy < 0) {
+              g.y = ty + 1 + 0.001;
+              g.vy = 0;
+            }
+          }
+        }
+      }
+
+      // Check lethal spikes & exit portal (forgiving 0.18 inner hitbox)
+      const hx0 = g.x + 0.16;
+      const hx1 = g.x + PW - 0.16;
+      const hy0 = g.y + 0.14;
+      const hy1 = g.y + PH - 0.12;
+      for (let ty = Math.floor(hy0); ty <= Math.floor(hy1); ty++) {
+        for (let tx = Math.floor(hx0); tx <= Math.floor(hx1); tx++) {
+          if (tx < 0 || tx >= ARENA_W || ty < 0 || ty >= ARENA_H) continue;
+          const ch = grid[ty][tx];
+          if (ch === "^" || ch === "v" || ch === "<" || ch === ">") {
+            killArenaPlayer();
+            return;
+          }
+          if (ch === "E") {
+            if (g.stageBusy) return;
+            g.stageBusy = true;
+            const curStage = g.stageIdx;
+            const tok = g.runToken;
+            apiCall({ action: "stage", stageIdx: curStage, x: tx, y: ty, runToken: tok })
+              .then((res) => {
+                if (!arenaEvent) return;
+                if (res && res.ok) {
+                  if (curStage < ARENA_STAGES.length - 1 && typeof res.runToken === "string") {
+                    arenaEvent.runToken = res.runToken;
+                    arenaEvent.stageIdx++;
+                    arenaEvent.stageBusy = false;
+                    playStageUp();
+                    resetArenaStage(false);
+                  } else if (typeof res.prize === "string" && res.prize) {
+                    stopArena(false);
+                    playWinChord();
+                    centerBanner = { text: res.prize, elapsed: 0, duration: 5.5, restoreInput: true };
+                  } else {
+                    arenaEvent.stageBusy = false;
+                  }
+                } else {
+                  arenaEvent.stageBusy = false;
+                  resetArenaStage(false);
+                }
+              })
+              .catch(() => {
+                if (arenaEvent) arenaEvent.stageBusy = false;
+              });
+            return;
+          }
+        }
+      }
+
+      // Check rhythmic lasers
+      for (const lz of g.stage.lasers) {
+        if (laserActive(lz, g.time) === 2) {
+          if (hx1 > lz.col + 0.25 && hx0 < lz.col + 0.75 && hy1 > lz.y0 && hy0 < lz.y1 + 1) {
+            killArenaPlayer();
+            return;
+          }
+        }
+      }
+
+      // Check patrolling drones
+      for (const dr of g.stage.drones) {
+        const [dx, dy] = dronePos(dr, g.time);
+        if (hx1 > dx + 0.12 && hx0 < dx + 0.88 && hy1 > dy + 0.12 && hy0 < dy + 0.88) {
+          killArenaPlayer();
+          return;
+        }
+      }
+    }
+
+    function renderArena(now) {
+      if (!arenaEvent) return;
+      const g = arenaEvent;
+
+      // Pick crisp monospace font size fitting 48x18 comfortably inside viewport
+      const maxFSW = (width - 28) / (ARENA_W * 0.62);
+      const maxFSH = (height - 135) / ((ARENA_H + 3) * 1.18);
+      const aFS = Math.max(8, Math.min(18, Math.floor(Math.min(maxFSW, maxFSH))));
+      const aFont = `700 ${aFS}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+
+      ctx.save();
+      ctx.font = aFont;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      const aCW = Math.max(5, ctx.measureText("M").width);
+      const aLH = aFS * 1.16;
+      const mapW = ARENA_W * aCW;
+      const mapH = ARENA_H * aLH;
+      const baseX = Math.floor((width - mapW) * 0.5);
+      const baseY = Math.floor((height - mapH) * 0.44);
+
+      // Subtle dark backing plate so 3D bg grid never interferes with gameplay
+      ctx.fillStyle = "rgba(7, 2, 0, 0.82)";
+      ctx.fillRect(baseX - 8, baseY - aLH * 1.7, mapW + 16, mapH + aLH * 2.1);
+
+      // Minimalist ASCII HUD
+      const stNum = String(g.stageIdx + 1).padStart(2, "0");
+      const dNum = String(g.deaths).padStart(3, "0");
+      ctx.fillStyle = "rgba(254,211,179,0.78)";
+      ctx.fillText(`${stNum}/03   DEATHS:${dNum}`, baseX, baseY - aLH * 1.35);
+      const keysHint = "[A/D] [W/SPACE] [R] [ESC]";
+      if (mapW > keysHint.length * aCW + 18 * aCW) {
+        ctx.fillStyle = "rgba(254,211,179,0.4)";
+        ctx.fillText(keysHint, baseX + mapW - keysHint.length * aCW, baseY - aLH * 1.35);
+      }
+
+      // Draw static & crumbling tiles
+      const grid = g.stage.grid;
+      for (let y = 0; y < ARENA_H; y++) {
+        const dy = baseY + y * aLH;
+        for (let x = 0; x < ARENA_W; x++) {
+          const ch = grid[y][x];
+          if (ch === ".") continue;
+          const dx = baseX + x * aCW;
+
+          if (ch === "#") {
+            const topOpen = y > 0 && grid[y - 1][x] !== "#";
+            if (topOpen && y > 0 && y < ARENA_H - 1) {
+              ctx.fillStyle = "rgb(254,211,179)";
+              ctx.fillText("=", dx, dy);
+            } else {
+              ctx.fillStyle = "rgb(194,77,23)";
+              ctx.fillText("#", dx, dy);
+            }
+          } else if (ch === "~") {
+            const cr = g.stage.crumbles.find((c) => c.x === x && c.y === y);
+            const jx = cr && cr.state === "shaking" ? Math.sin(now * 0.09 + x) * 1.8 : 0;
+            ctx.fillStyle = cr && cr.state === "shaking" ? "rgb(255,140,66)" : "rgb(232,156,74)";
+            ctx.fillText("~", dx + jx, dy);
+          } else if (ch === "^" || ch === "v" || ch === "<" || ch === ">") {
+            ctx.fillStyle = "rgb(255,72,36)";
+            ctx.fillText(ch, dx, dy);
+          } else if (ch === "E") {
+            const p = ((now / 180) | 0) % 2 === 0;
+            ctx.fillStyle = p ? "rgb(255,244,210)" : "rgb(254,211,179)";
+            ctx.fillText(p ? "O" : "0", dx, dy);
+          }
+        }
+      }
+
+      // Draw rhythmic lasers
+      for (const lz of g.stage.lasers) {
+        const st = laserActive(lz, g.time);
+        if (st === 0) continue;
+        const dx = baseX + lz.col * aCW;
+        for (let y = lz.y0; y <= lz.y1; y++) {
+          if (grid[y][lz.col] === "#") continue;
+          const dy = baseY + y * aLH;
+          if (st === 1) {
+            ctx.fillStyle = ((now / 80) | 0) % 2 === 0 ? "rgba(255,120,60,0.65)" : "rgba(255,120,60,0.22)";
+            ctx.fillText(":", dx, dy);
+          } else {
+            ctx.fillStyle = "rgb(255,82,42)";
+            ctx.fillText("|", dx, dy);
+          }
+        }
+      }
+
+      // Draw patrolling drones
+      for (const dr of g.stage.drones) {
+        const [px, py] = dronePos(dr, g.time);
+        ctx.fillStyle = ((now / 100) | 0) % 2 === 0 ? "rgb(255,90,46)" : "rgb(255,168,84)";
+        ctx.fillText("X", baseX + px * aCW, baseY + py * aLH);
+      }
+
+      // Draw player
+      if (g.deadTimer <= 0) {
+        ctx.fillStyle = "rgb(255,236,204)";
+        ctx.fillText("@", baseX + (g.x + 0.08) * aCW, baseY + (g.y - 0.02) * aLH);
+      }
+
+      // Draw death sparks
+      for (const s of g.sparks) {
+        const a = Math.max(0, 1 - s.age / s.life);
+        ctx.fillStyle = `rgba(255,160,64,${a.toFixed(2)})`;
+        ctx.fillText(s.ch, baseX + s.x * aCW, baseY + s.y * aLH);
+      }
+
+      ctx.restore();
+    }
+
+    function render(rotY, rotX, now, dt) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const grad = ctx.createRadialGradient(
+        width * 0.5, height * 0.43, Math.min(width, height) * 0.05,
+        width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+      );
+      if (paletteMode === "retro") {
+        grad.addColorStop(0, "#29253e");
+        grad.addColorStop(1, "#110e1c");
+      } else if (paletteMode === "matrix") {
+        grad.addColorStop(0, "#051d0b");
+        grad.addColorStop(1, "#010903");
+      } else if (paletteMode === "mono") {
+        grad.addColorStop(0, "#1c1c1e");
+        grad.addColorStop(1, "#0b0b0c");
+      } else if (paletteMode === "invert") {
+        grad.addColorStop(0, "#fdf2e7");
+        grad.addColorStop(1, "#e8d2be");
+      } else {
+        grad.addColorStop(0, "#1c0701");
+        grad.addColorStop(1, "#070200");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.font = fontStr;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+
+      // True 3D perspective ASCII floor & ceiling grid behind logo
+      renderBg3DGrid();
+
+      // Compute logo visibility multiplier for boot / eyes / bolt / grin / arena / pin / banner / fx / restore fade
+      let targetAlpha = 1.0;
+      if (bootEvent && bootEvent.elapsed < 1.12) {
+        targetAlpha = 0.0;
+      } else if (pinMode || centerBanner || arenaEvent || keysToy || paintToy || wormToy) {
+        targetAlpha = 0.0;
+      } else if (fxObj && fxObj.kind !== "e35" && fxObj.kind !== "e37" && fxObj.kind !== "e36") {
+        targetAlpha = 0.16;
+      } else if (grinEvent) {
+        const e = grinEvent.elapsed;
+        if (e < 0.25) targetAlpha = 1 - 0.9 * smoothstep(e / 0.25);
+        else if (e < 3.80) targetAlpha = 0.10;
+        else targetAlpha = 0.10 + 0.9 * smoothstep((e - 3.80) / 0.40);
+      } else if (eyesEvent) {
+        const e = eyesEvent.elapsed;
+        if (e < 0.30) targetAlpha = 1 - 0.88 * smoothstep(e / 0.30);
+        else if (e < 3.65) targetAlpha = 0.12;
+        else targetAlpha = 0.12 + 0.88 * smoothstep((e - 3.65) / 0.35);
+      } else if (boltEvent) {
+        const e = boltEvent.elapsed;
+        if (e < 0.22) targetAlpha = 1 - 0.88 * smoothstep(e / 0.22);
+        else if (e < 2.65) targetAlpha = 0.12;
+        else targetAlpha = 0.12 + 0.88 * smoothstep((e - 2.65) / 0.35);
+      } else if (burnEvent && burnEvent.restored) {
+        targetAlpha = smoothstep((burnEvent.elapsed - 6.8) / 0.55);
+      }
+      const fadeRate = pinMode ? 12 : 9;
+      logoAlphaSmooth += (targetAlpha - logoAlphaSmooth) * Math.min(1, dt * fadeRate);
+      const logoAlpha = logoAlphaSmooth;
+
+      const burnActive = burnEvent && burnEvent.elapsed >= 5.0 && burnEvent.elapsed < 6.8;
+      const burnP = burnActive ? (burnEvent.elapsed - 5.0) / 1.8 : 0;
+
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+
+      const oay = CAM_Z * sx, oaz = CAM_Z * cx;
+      const rox = -oaz * sy, roy = oay, roz = oaz * cy;
+
+      const invRot = (vx, vy, vz) => {
+        const ay = vy * cx + vz * sx;
+        const az = -vy * sx + vz * cx;
+        return [vx * cy - az * sy, ay, vx * sy + az * cy];
+      };
+      const [l1x, l1y, l1z] = invRot(L1[0], L1[1], L1[2]);
+      const [l2x, l2y, l2z] = invRot(L2[0], L2[1], L2[2]);
+      const [h1x, h1y, h1z] = invRot(H1[0], H1[1], H1[2]);
+
+      const cellAspect = charW / lineH;
+      const baseScaleFactor = sizeMode === 1 ? 1.18 : (sizeMode === -1 ? 3.15 : 1.85);
+      const scale = Math.min(rows / (2 * baseScaleFactor), (cols * cellAspect) / (2 * baseScaleFactor));
+      const invScale = 1 / scale;
+      const halfC = (cols - 1) * 0.5;
+      const halfR = (rows - 1) * 0.5;
+      const eps = 0.004;
+      const glitchAmt = glitchTimer > 0 ? Math.min(1, glitchTimer) : 0;
+      const tSeed = (now * 0.02) | 0;
+      const activeRamp = meshOn ? MESH_RAMP : RAMP;
+      const activeRampLen = activeRamp.length - 1;
+      const dvdOffX = dvdOn ? dvdState.x : 0;
+      const dvdOffY = dvdOn ? dvdState.y : 0;
+      const meltAmt = dripTimer > 0 ? Math.sin(Math.min(1, (4.0 - dripTimer) / 4.0) * Math.PI) : 0;
+
+      const bootMatP = bootEvent ? Math.max(0, Math.min(1, (bootEvent.elapsed - 1.12) / 0.58)) : 1.0;
+      const bootScanRow = bootMatP * (rows + 4);
+
+      ctx.save();
+      ctx.globalAlpha = logoAlpha;
+      if (logoAlpha > 0.01 && !burstObj && !keysToy && !paintToy && !wormToy) for (let r = 0; r < rows; r++) {
+        if (bootEvent && bootMatP < 1.0 && r > bootScanRow) continue;
+        const py = -(r - halfR) * invScale;
+        const drawY = offsetY + r * lineH + dvdOffY;
+        const rowJitter = glitchAmt > 0 && Math.sin(r * 1.7 + tSeed) > 0.72
+          ? Math.sin(r * 9.1 + tSeed * 3.1) * charW * 1.8 * glitchAmt
+          : 0;
+        let lastStyle = "";
+
+        for (let c = 0; c < cols; c++) {
+          const px = (c - halfC) * cellAspect * invScale;
+          const invLen = 1 / Math.hypot(px, py, CAM_Z);
+          const vdx = px * invLen;
+          const vdy = py * invLen;
+          const vdz = -CAM_Z * invLen;
+          const day = vdy * cx + vdz * sx;
+          const daz = -vdy * sx + vdz * cx;
+          const rdx = vdx * cy - daz * sy;
+          const rdy = day;
+          const rdz = vdx * sy + daz * cy;
+
+          if (!rayAABB(rox, roy, roz, rdx, rdy, rdz)) continue;
+
+          let t = tEnter;
+          let hit = false;
+          let mat = 0;
+          let hx = 0, hy = 0, hz = 0;
+          for (let step = 0; step < 48; step++) {
+            hx = rox + rdx * t;
+            hy = roy + rdy * t;
+            hz = roz + rdz * t;
+            const d = mapScene(hx, hy, hz);
+            if (d < 0.0025) {
+              hit = true;
+              mat = lastMat;
+              break;
+            }
+            t += d;
+            if (t > tExit) break;
+          }
+
+          if (!hit) continue;
+
+          // Fire burn sweep rising from bottom (r/rows ~ 0.78) to top (~ 0.16)
+          if (burnActive) {
+            const nr = r / rows;
+            const wave = Math.sin(c * 0.45 + now * 0.011) * 0.04 + Math.cos(c * 0.21 - now * 0.007) * 0.03;
+            const front = 0.86 - burnP * 0.78 + wave;
+            const diffBurn = nr - front;
+
+            if (diffBurn > 0.06) {
+              continue;
+            }
+            if (diffBurn > -0.05) {
+              // Blazing flame band
+              if (burnEvent.embers.length < 180 && Math.random() < 0.16) {
+                burnEvent.embers.push({
+                  x: offsetX + c * charW,
+                  y: drawY,
+                  vx: (Math.random() - 0.5) * 28,
+                  vy: -(42 + Math.random() * 88),
+                  age: 0,
+                  life: 0.45 + Math.random() * 0.65,
+                  ch: EMBER_CHARS[(Math.random() * EMBER_CHARS.length) | 0],
+                });
+              }
+              const heat = 1 - Math.abs(diffBurn) / 0.06;
+              let fr, fg, fb;
+              if (heat > 0.65) { fr = 255; fg = 244; fb = 194; }
+              else if (heat > 0.3) { fr = 255; fg = 107; fb = 26; }
+              else { fr = 194; fg = 40; fb = 10; }
+              const fStyle = `rgb(${fr},${fg},${fb})`;
+              if (fStyle !== lastStyle) { ctx.fillStyle = fStyle; lastStyle = fStyle; }
+              const fCh = FIRE_CHARS[(Math.random() * FIRE_CHARS.length) | 0];
+              ctx.fillText(fCh, offsetX + c * charW, drawY);
+              continue;
+            }
+          }
+
+          let nx = mapDist(hx + eps, hy, hz) - mapDist(hx - eps, hy, hz);
+          let ny = mapDist(hx, hy + eps, hz) - mapDist(hx, hy - eps, hz);
+          let nz = mapDist(hx, hy, hz + eps) - mapDist(hx, hy, hz - eps);
+          const nlen = Math.hypot(nx, ny, nz);
+          if (nlen > 1e-8) {
+            const invN = 1 / nlen;
+            nx *= invN; ny *= invN; nz *= invN;
+          } else {
+            nx = 0; ny = 0; nz = 1;
+          }
+
+          const dAo1 = mapDist(hx + nx * 0.035, hy + ny * 0.035, hz + nz * 0.035);
+          const dAo2 = mapDist(hx + nx * 0.08, hy + ny * 0.08, hz + nz * 0.08);
+          let ao = 1 - Math.max(0, 0.035 - dAo1) * 14 - Math.max(0, 0.08 - dAo2) * 5;
+          if (ao < 0.25) ao = 0.25;
+
+          const diff = Math.max(0, nx * l1x + ny * l1y + nz * l1z);
+          const rim = Math.max(0, nx * l2x + ny * l2y + nz * l2z) * 0.35;
+          const nh = Math.max(0, nx * h1x + ny * h1y + nz * h1z);
+          const spec = nh > 0 ? Math.pow(nh, 24) * 0.45 : 0;
+          let lit = (0.22 + 0.78 * diff + rim) * ao + spec;
+          if (lit < 0.08) lit = 0.08;
+          else if (lit > 1) lit = 1;
+
+          // Charred darkening right above rising fire front
+          let charMult = 1.0;
+          if (burnActive) {
+            const nr = r / rows;
+            const wave = Math.sin(c * 0.45 + now * 0.011) * 0.04 + Math.cos(c * 0.21 - now * 0.007) * 0.03;
+            const diffBurn = nr - (0.86 - burnP * 0.78 + wave);
+            if (diffBurn > -0.14 && diffBurn <= -0.05) {
+              charMult = Math.max(0.22, (-diffBurn - 0.05) / 0.09);
+            }
+          }
+
+          const monoBase = mat === 0 ? 0.88 : (mat === 1 ? 0.48 : 1.0);
+          const [br, bgc, bb] = getBaseColor(mat);
+
+          let val = 0.28 + 0.72 * lit * (0.78 + 0.22 * monoBase);
+          if (val < 0.12) val = 0.12;
+          else if (val > 1) val = 1;
+          let ch = activeRamp[Math.round(val * activeRampLen)];
+
+          if (glitchAmt > 0 && Math.random() < glitchAmt * 0.28) {
+            ch = GLITCH_CHARS[(Math.random() * GLITCH_CHARS.length) | 0];
+          } else if (bootEvent && bootMatP < 1.0 && r > bootScanRow - 6) {
+            const waveP = (bootScanRow - r) / 6;
+            if (Math.random() > waveP) {
+              ch = DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0];
+            }
+          }
+
+          let mR = br, mG = bgc, mB = bb;
+          if (cryoTimer > 0) {
+            mR = mat === 1 ? 74 : (mat === 2 ? 228 : 158);
+            mG = mat === 1 ? 168 : (mat === 2 ? 248 : 228);
+            mB = mat === 1 ? 222 : 255;
+          } else if (hueTimer > 0) {
+            [mR, mG, mB] = hslToRgb(((now * 0.18) + mat * 72 + r * 3) % 360, 0.9, mat === 1 ? 0.56 : 0.76);
+          }
+
+          const dripY = meltAmt > 0 ? Math.max(0, Math.sin(c * 0.42) * 0.5 + 0.5) * meltAmt * lineH * 5.2 * (0.4 + r / rows) : 0;
+
+          const shade = (0.42 + 0.68 * lit) * (1 + pulse * 0.35) * charMult;
+          const sm = (spec * 0.65 + pulse * 0.18) * charMult;
+          const rr = paletteMode === "invert"
+            ? Math.max(0, Math.min(255, Math.round(mR * (0.7 + 0.3 * lit))))
+            : Math.min(255, Math.round(mR * shade + (255 - mR * shade) * sm));
+          const gg = paletteMode === "invert"
+            ? Math.max(0, Math.min(255, Math.round(mG * (0.7 + 0.3 * lit))))
+            : Math.min(255, Math.round(mG * shade + (244 - mG * shade) * sm));
+          const bl = paletteMode === "invert"
+            ? Math.max(0, Math.min(255, Math.round(mB * (0.7 + 0.3 * lit))))
+            : Math.min(255, Math.round(mB * shade + (230 - mB * shade) * sm));
+          const style = `rgb(${rr},${gg},${bl})`;
+          if (style !== lastStyle) {
+            ctx.fillStyle = style;
+            lastStyle = style;
+          }
+          ctx.fillText(ch, offsetX + c * charW + rowJitter + dvdOffX, drawY + dripY);
+        }
+      }
+      ctx.restore();
+
+      // Render rising embers for burn event
+      if (burnEvent && burnEvent.embers.length > 0) {
+        ctx.save();
+        ctx.font = fontStr;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        const alive = [];
+        for (const em of burnEvent.embers) {
+          em.age += dt;
+          if (em.age >= em.life) continue;
+          em.x += em.vx * dt + Math.sin(em.age * 9) * 14 * dt;
+          em.y += em.vy * dt;
+          alive.push(em);
+          const p = em.age / em.life;
+          const er = Math.round(255 * (1 - p * 0.52));
+          const eg = Math.round(210 * (1 - p) * (1 - p) + 28 * p);
+          const eb = Math.round(117 * Math.pow(1 - p, 2.5));
+          ctx.globalAlpha = Math.max(0, 1 - p);
+          ctx.fillStyle = `rgb(${er},${eg},${eb})`;
+          ctx.fillText(em.ch, em.x, em.y);
+        }
+        burnEvent.embers = alive;
+        ctx.restore();
+      }
+
+      if (flakeEvent) renderFlakes(dt, now);
+      if (rainEvent) renderRain(dt);
+      if (burstObj) renderBurst();
+      if (trailPts.length) renderTrail(dt);
+      if (fxObj) renderFx(now, dt);
+      if (keysToy) renderKeysToy(dt);
+      if (paintToy) renderPaintToy();
+      if (wormToy) renderWormToy(now);
+      if (eyesEvent) renderEyes();
+      if (boltEvent) renderBolt();
+      if (grinEvent) renderGrin(now);
+      if (arenaEvent) renderArena(now);
+      if (pinMode === "entry") renderAsciiPin(now);
+      if (centerBanner) renderAsciiBanner();
+      if (bootEvent) renderBoot(now);
+      if (sleepEvent) renderSleep(now);
+    }
+
+    function skipBoot() {
+      if (bootEvent && bootEvent.elapsed < 1.12) {
+        bootEvent.elapsed = 1.15;
+      }
+    }
+
+    function updateEvents(dt) {
+      if (bootEvent) {
+        bootEvent.elapsed += dt;
+        if (!bootEvent.revealedUI && bootEvent.elapsed >= 1.25) {
+          bootEvent.revealedUI = true;
+          const gb = document.getElementById("gateBox");
+          if (gb) gb.classList.remove("booting");
+        }
+        if (!bootEvent.pulsed && bootEvent.elapsed >= 1.65) {
+          bootEvent.pulsed = true;
+          pulse = 0.55;
+        }
+        if (bootEvent.elapsed >= bootEvent.dur) {
+          bootEvent = null;
+        }
+      }
+      if (burnEvent) {
+        burnEvent.elapsed += dt;
+        if (!burnEvent.ignited && burnEvent.elapsed >= 5.0) {
+          burnEvent.ignited = true;
+          playBurn();
+        }
+        if (!burnEvent.hidText && burnEvent.elapsed >= 6.1) {
+          burnEvent.hidText = true;
+          hideReveal();
+        }
+        if (!burnEvent.restored && burnEvent.elapsed >= 6.8) {
+          burnEvent.restored = true;
+          activeSdfs = sdfsA;
+          setPalette("default");
+          pulse = 0.7;
+        }
+        if (burnEvent.elapsed >= 7.5 && burnEvent.embers.length === 0) {
+          burnEvent = null;
+        }
+      }
+
+      if (eyesEvent) {
+        eyesEvent.elapsed += dt;
+        if (!eyesEvent.hidText && eyesEvent.elapsed >= 3.65) {
+          eyesEvent.hidText = true;
+          hideReveal();
+        }
+        if (eyesEvent.elapsed >= 4.0) {
+          eyesEvent = null;
+        }
+      }
+
+      if (boltEvent) {
+        boltEvent.elapsed += dt;
+        if (!boltEvent.hidText && boltEvent.elapsed >= 2.75) {
+          boltEvent.hidText = true;
+          hideReveal();
+        }
+        if (boltEvent.elapsed >= 3.0) {
+          boltEvent = null;
+        }
+      }
+
+      if (grinEvent) {
+        grinEvent.elapsed += dt;
+        if (grinEvent.elapsed >= 4.2) {
+          grinEvent = null;
+        }
+      }
+
+      if (arenaEvent) {
+        stepArena(dt);
+      }
+
+      if (sleepEvent) {
+        sleepEvent.elapsed += dt;
+      }
+
+      if (cryoTimer > 0) cryoTimer = Math.max(0, cryoTimer - dt);
+      if (dripTimer > 0) dripTimer = Math.max(0, dripTimer - dt);
+      if (hueTimer > 0) hueTimer = Math.max(0, hueTimer - dt);
+
+      if (burstObj) {
+        burstObj.elapsed += dt;
+        if (burstObj.elapsed >= 3.35) {
+          burstObj = null;
+          pulse = 0.6;
+        }
+      }
+
+      if (wormToy) stepWormToy(dt);
+
+      if (fxObj) {
+        fxObj.elapsed += dt;
+        if (fxObj.elapsed >= fxObj.dur) {
+          fxObj = null;
+        }
+      }
+
+      if (dvdOn) {
+        const bx = width * 0.28;
+        const by = height * 0.24;
+        dvdState.x += dvdState.vx * dt;
+        dvdState.y += dvdState.vy * dt;
+        if (dvdState.x > bx) { dvdState.x = bx; dvdState.vx *= -1; pulse = 0.45; }
+        if (dvdState.x < -bx) { dvdState.x = -bx; dvdState.vx *= -1; pulse = 0.45; }
+        if (dvdState.y > by) { dvdState.y = by; dvdState.vy *= -1; pulse = 0.45; }
+        if (dvdState.y < -by) { dvdState.y = -by; dvdState.vy *= -1; pulse = 0.45; }
+      }
+
+      if (pinFailTimer > 0) {
+        pinFailTimer = Math.max(0, pinFailTimer - dt);
+      }
+
+      if (centerBanner) {
+        centerBanner.elapsed += dt;
+        if (centerBanner.elapsed >= centerBanner.duration) {
+          const shouldRestore = centerBanner.restoreInput;
+          centerBanner = null;
+          if (shouldRestore) {
+            form.classList.remove("dimmed");
+            input.disabled = false;
+            setTimeout(() => input.focus(), 60);
+          }
+        }
+      }
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      if (spinBoost > 1.0) {
+        spinBoost = 1.0 + (spinBoost - 1.0) * Math.exp(-dt * 0.9);
+        if (spinBoost < 1.01) spinBoost = 1.0;
+      }
+      if (glitchTimer > 0) glitchTimer = Math.max(0, glitchTimer - dt);
+      if (pulse > 0) pulse = Math.max(0, pulse - dt * 1.8);
+
+      updateEvents(dt);
+
+      if (!dragging && cryoTimer <= 0) {
+        phase = (phase + dt * 0.14 * spinBoost * (revOn ? -1 : 1) + 1) % 1;
+      }
+      bgScroll = (bgScroll + dt * (0.42 + (spinBoost - 1.0) * 0.28) * (revOn ? -1 : 1) + 1000) % 1000;
+      const gazeYaw = gazeOn ? (ptrX - 0.5) * 1.1 : 0;
+      const gazePitch = gazeOn ? (ptrY - 0.45) * 0.75 : 0;
+      const rotY = (gazeOn ? 0 : phase * Math.PI * 2) + dragYaw + gazeYaw;
+      const rotX = Math.max(-1.2, Math.min(1.2, (gazeOn ? 0 : Math.sin(phase * Math.PI * 2) * 0.22) + dragPitch + gazePitch));
+      render(rotY, rotX, now, dt);
+      requestAnimationFrame(tick);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (sleepEvent) {
+        if (sleepEvent.elapsed >= 0.7) {
+          const dist = Math.hypot(e.clientX - width * 0.5, e.clientY - height * 0.48);
+          if (dist <= sleepEvent.btnR * 1.2) wakeFromSleep();
+        }
+        return;
+      }
+      if (bootEvent && bootEvent.elapsed < 1.12) {
+        skipBoot();
+        return;
+      }
+      if (pinMode === "entry") {
+        pinTrap.focus();
+        return;
+      }
+      if (keysToy) {
+        const count = KEYS_NOTES.length;
+        const kw = Math.min(72, Math.floor((width - 40) / count));
+        const bx = Math.floor((width - kw * count) * 0.5);
+        const idx = Math.floor((e.clientX - bx) / kw);
+        pressKeyNote(idx);
+        return;
+      }
+      if (paintToy) {
+        paintToy.drawing = true;
+        const c = Math.round((e.clientX - offsetX) / charW);
+        const r = Math.round((e.clientY - offsetY) / lineH);
+        const pal = ["@", "M", "B", "8", "*"];
+        paintToy.cells.set(`${c},${r}`, { c, r, ch: pal[(Math.random() * pal.length) | 0], col: Math.random() < 0.7 ? "rgb(254,211,179)" : "rgb(194,77,23)" });
+        return;
+      }
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      ptrX = e.clientX / Math.max(1, width);
+      ptrY = e.clientY / Math.max(1, height);
+      if (trailOn) {
+        const tc = ["*", "+", ".", ":"];
+        trailPts.push({ x: e.clientX, y: e.clientY, age: 0, life: 0.45 + Math.random() * 0.3, ch: tc[(Math.random() * tc.length) | 0] });
+        if (trailPts.length > 90) trailPts.shift();
+      }
+      if (paintToy && paintToy.drawing) {
+        const c = Math.round((e.clientX - offsetX) / charW);
+        const r = Math.round((e.clientY - offsetY) / lineH);
+        const pal = ["@", "M", "B", "8", "*"];
+        paintToy.cells.set(`${c},${r}`, { c, r, ch: pal[(Math.random() * pal.length) | 0], col: Math.random() < 0.7 ? "rgb(254,211,179)" : "rgb(194,77,23)" });
+        return;
+      }
+      if (sleepEvent) {
+        const dist = Math.hypot(e.clientX - width * 0.5, e.clientY - height * 0.48);
+        const inside = sleepEvent.elapsed >= 0.7 && dist <= sleepEvent.btnR * 1.2;
+        sleepEvent.hover = inside;
+        canvas.style.cursor = inside ? "pointer" : "default";
+        return;
+      }
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      dragYaw += dx * 0.012;
+      dragPitch = Math.max(-1.2, Math.min(1.2, dragPitch + dy * 0.01));
+    });
+
+    const endDrag = () => {
+      dragging = false;
+      if (paintToy) paintToy.drawing = false;
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    window.addEventListener("resize", measureLayout);
+
+    // ---- Encrypted secret gate (PBKDF2-SHA256 + AES-256-GCM) ----
+    const form = document.getElementById("promptForm");
+    const input = document.getElementById("codeInput");
+    const revealBox = document.getElementById("reveal");
+    const revealTitle = document.getElementById("revealTitle");
+    const revealMsg = document.getElementById("revealMsg");
+    const revealLink = document.getElementById("revealLink");
+    const pinTrap = document.getElementById("pinTrap");
+    let revealToken = 0;
+    let activePin = null;
+    let pinBusy = false;
+    const seenRepeats = new Set();
+    let pinCooldownUntil = 0;
+    const PROOF_KEY = "oc_proofs";
+    let foundProofs = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROOF_KEY) || "[]");
+      if (Array.isArray(saved)) {
+        foundProofs = new Set(saved.filter((x) => typeof x === "string" && x.includes(".")));
+      }
+    } catch {}
+    function saveProof(proof) {
+      if (typeof proof !== "string" || !proof.includes(".") || foundProofs.has(proof)) return;
+      foundProofs.add(proof);
+      try { localStorage.setItem(PROOF_KEY, JSON.stringify(Array.from(foundProofs))); } catch {}
+    }
+    let busy = false;
+
+    async function apiCall(body) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return res.json().catch(() => ({ ok: false }));
+    }
+
+    let audioCtx = null;
+    let satCurve = null;
+
+    function getAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      if (!satCurve) {
+        satCurve = new Float32Array(256);
+        for (let i = 0; i < 256; i++) {
+          const x = (i / 127.5) - 1;
+          satCurve[i] = Math.tanh(x * 1.35) / Math.tanh(1.35);
+        }
+      }
+      return audioCtx;
+    }
+
+    function playNoiseBurst(ac, dest, duration, cutoff, gainPeak, start) {
+      const len = Math.max(1, Math.floor(ac.sampleRate * duration));
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp((-i / len) * 4.5);
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const flt = ac.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(cutoff, start);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(gainPeak, start);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(dest);
+      src.start(start);
+      src.stop(start + duration + 0.01);
+    }
+
+    function playUnlock() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.Q.setValueAtTime(1.4, t);
+        lp.frequency.setValueAtTime(920, t);
+        lp.frequency.exponentialRampToValueAtTime(230, t + 1.15);
+
+        const shaper = ac.createWaveShaper();
+        shaper.curve = satCurve;
+        shaper.oversample = "2x";
+
+        const master = ac.createGain();
+        master.gain.setValueAtTime(0.0001, t);
+        master.gain.linearRampToValueAtTime(0.11, t + 0.03);
+        master.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+
+        lp.connect(shaper);
+        shaper.connect(master);
+        master.connect(ac.destination);
+
+        const sub = ac.createOscillator();
+        const subGain = ac.createGain();
+        sub.type = "sine";
+        sub.frequency.setValueAtTime(73.42, t);
+        subGain.gain.setValueAtTime(0.55, t);
+        sub.connect(subGain);
+        subGain.connect(master);
+        sub.start(t);
+        sub.stop(t + 1.4);
+
+        const chord = [110.0, 130.81, 164.81, 174.61];
+        chord.forEach((freq, idx) => {
+          const vGain = ac.createGain();
+          vGain.gain.setValueAtTime(0.16, t);
+          vGain.connect(lp);
+          const stagger = idx * 0.012;
+          for (const [type, detune] of [["sawtooth", -6], ["triangle", 6]]) {
+            const osc = ac.createOscillator();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, t + stagger);
+            osc.detune.setValueAtTime(detune, t + stagger);
+            osc.connect(vGain);
+            osc.start(t + stagger);
+            osc.stop(t + 1.4);
+          }
+        });
+
+        playNoiseBurst(ac, master, 0.035, 1100, 0.08, t);
+      } catch {}
+    }
+
+    function playReject() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.004;
+
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(240, t);
+        lp.connect(ac.destination);
+
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(118, t);
+        osc.frequency.exponentialRampToValueAtTime(52, t + 0.115);
+
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.13, t + 0.005);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.135);
+
+        osc.connect(gain);
+        gain.connect(lp);
+        osc.start(t);
+        osc.stop(t + 0.15);
+
+        playNoiseBurst(ac, ac.destination, 0.018, 420, 0.06, t);
+      } catch {}
+    }
+
+    function playBurn() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const dur = 1.65;
+        const len = Math.floor(ac.sampleRate * dur);
+        const buf = ac.createBuffer(1, len, ac.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const p = i / len;
+          const env = Math.sin(Math.min(1, p * 4) * Math.PI * 0.5) * Math.pow(1 - p, 1.3);
+          const crackle = Math.random() < 0.008 ? (Math.random() * 2 - 1) * 2.2 : 0;
+          data[i] = ((Math.random() * 2 - 1) * 0.5 + crackle) * env;
+        }
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(280, t);
+        bp.frequency.exponentialRampToValueAtTime(920, t + 0.7);
+        bp.frequency.exponentialRampToValueAtTime(190, t + dur);
+        bp.Q.setValueAtTime(0.75, t);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ac.destination);
+        src.start(t);
+        src.stop(t + dur + 0.05);
+      } catch {}
+    }
+
+    function playRain() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const notes = [293.66, 329.63, 392.0, 440.0, 523.25];
+        for (let i = 0; i < 6; i++) {
+          const start = t + i * 0.14 + Math.random() * 0.04;
+          const freq = notes[(Math.random() * notes.length) | 0];
+          const lp = ac.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(900, start);
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, start);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.72, start + 0.12);
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.linearRampToValueAtTime(0.045, start + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+          osc.connect(g);
+          g.connect(lp);
+          lp.connect(ac.destination);
+          osc.start(start);
+          osc.stop(start + 0.16);
+        }
+      } catch {}
+    }
+
+    function playEyes() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(220, t);
+        lp.frequency.linearRampToValueAtTime(420, t + 2.6);
+        lp.frequency.exponentialRampToValueAtTime(120, t + 3.9);
+
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.095, t + 0.45);
+        g.gain.setValueAtTime(0.095, t + 3.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 3.95);
+
+        lp.connect(g);
+        g.connect(ac.destination);
+
+        for (const [freq, det] of [[55.0, -4], [55.0, 4], [82.41, 3]]) {
+          const osc = ac.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(freq, t);
+          osc.detune.setValueAtTime(det, t);
+          osc.connect(lp);
+          osc.start(t);
+          osc.stop(t + 4.0);
+        }
+      } catch {}
+    }
+
+    function playFlake() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const dur = 0.7;
+        const len = Math.floor(ac.sampleRate * dur);
+        const buf = ac.createBuffer(1, len, ac.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const p = i / len;
+          data[i] = (Math.random() * 2 - 1) * Math.sin(p * Math.PI);
+        }
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        const bp = ac.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1400, t);
+        bp.frequency.exponentialRampToValueAtTime(700, t + dur);
+        bp.Q.setValueAtTime(1.8, t);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.055, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ac.destination);
+        src.start(t);
+        src.stop(t + dur + 0.02);
+      } catch {}
+    }
+
+    function playBolt() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.004;
+
+        // Heavy damped metallic snap + low bolt thud
+        const osc = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(150, t);
+        osc.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(340, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+
+        const click = ac.createOscillator();
+        const cg = ac.createGain();
+        click.type = "square";
+        click.frequency.setValueAtTime(420, t + 0.02);
+        click.frequency.exponentialRampToValueAtTime(190, t + 0.065);
+        cg.gain.setValueAtTime(0.035, t + 0.02);
+        cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        click.connect(cg);
+        cg.connect(lp);
+        click.start(t + 0.02);
+        click.stop(t + 0.08);
+
+        playNoiseBurst(ac, ac.destination, 0.024, 900, 0.08, t);
+      } catch {}
+    }
+
+    function playKeyTap() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.002;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(210, t);
+        osc.frequency.exponentialRampToValueAtTime(88, t + 0.032);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.06, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.045);
+      } catch {}
+    }
+
+    function playTurbo() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const dur = 2.6;
+
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.Q.setValueAtTime(2.4, t);
+        lp.frequency.setValueAtTime(180, t);
+        lp.frequency.exponentialRampToValueAtTime(1450, t + 0.42);
+        lp.frequency.exponentialRampToValueAtTime(160, t + dur);
+
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+        lp.connect(g);
+        g.connect(ac.destination);
+
+        const osc = ac.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(58, t);
+        osc.frequency.exponentialRampToValueAtTime(240, t + 0.45);
+        osc.frequency.exponentialRampToValueAtTime(52, t + dur);
+        osc.connect(lp);
+        osc.start(t);
+        osc.stop(t + dur + 0.05);
+
+        playNoiseBurst(ac, lp, 0.9, 1800, 0.25, t);
+      } catch {}
+    }
+
+    function playGrin() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+
+        // Low eerie analog drone during initial stare
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(210, t);
+        lp.frequency.linearRampToValueAtTime(340, t + 1.0);
+        lp.frequency.exponentialRampToValueAtTime(140, t + 4.1);
+
+        const dg = ac.createGain();
+        dg.gain.setValueAtTime(0.0001, t);
+        dg.gain.linearRampToValueAtTime(0.075, t + 0.45);
+        dg.gain.exponentialRampToValueAtTime(0.0001, t + 4.1);
+
+        lp.connect(dg);
+        dg.connect(ac.destination);
+
+        for (const [f, d] of [[52.0, -5], [77.78, 5]]) {
+          const osc = ac.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(f, t);
+          osc.detune.setValueAtTime(d, t);
+          osc.connect(lp);
+          osc.start(t);
+          osc.stop(t + 4.15);
+        }
+
+        // Rhythmic creepy low analog laugh pulses matching jaw chatter
+        const pulses = [0.96, 1.32, 1.68, 2.04, 2.40, 2.76, 3.12];
+        pulses.forEach((off, i) => {
+          const st = t + off;
+          const baseFreq = 195 - i * 8;
+          const bp = ac.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.Q.setValueAtTime(3.2, st);
+          bp.frequency.setValueAtTime(420 - i * 18, st);
+
+          const pg = ac.createGain();
+          pg.gain.setValueAtTime(0.0001, st);
+          pg.gain.linearRampToValueAtTime(0.085 * (1 - i * 0.08), st + 0.025);
+          pg.gain.exponentialRampToValueAtTime(0.0001, st + 0.19);
+
+          bp.connect(pg);
+          pg.connect(ac.destination);
+
+          const vo = ac.createOscillator();
+          vo.type = "sawtooth";
+          vo.frequency.setValueAtTime(baseFreq, st);
+          vo.frequency.exponentialRampToValueAtTime(baseFreq * 0.68, st + 0.18);
+          vo.connect(bp);
+          vo.start(st);
+          vo.stop(st + 0.21);
+        });
+      } catch {}
+    }
+
+    function playHop() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.002;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(160, t);
+        osc.frequency.exponentialRampToValueAtTime(340, t + 0.075);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.06, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      } catch {}
+    }
+
+    function playShatter() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.002;
+        const osc = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(140, t);
+        osc.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(520, t);
+        g.gain.setValueAtTime(0.09, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.19);
+        playNoiseBurst(ac, lp, 0.12, 1200, 0.12, t);
+      } catch {}
+    }
+
+    function playStageUp() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.004;
+        for (const [f, off] of [[220, 0], [329.63, 0.09]]) {
+          const osc = ac.createOscillator();
+          const lp = ac.createBiquadFilter();
+          const g = ac.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(f, t + off);
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(880, t + off);
+          g.gain.setValueAtTime(0.0001, t + off);
+          g.gain.linearRampToValueAtTime(0.08, t + off + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.28);
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(ac.destination);
+          osc.start(t + off);
+          osc.stop(t + off + 0.3);
+        }
+      } catch {}
+    }
+
+    function playWinChord() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.005;
+        const lp = ac.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(1100, t);
+        lp.frequency.exponentialRampToValueAtTime(190, t + 2.2);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 2.3);
+        lp.connect(g);
+        g.connect(ac.destination);
+        for (const [f, det] of [[65.41, -4], [98.0, 4], [116.54, -5], [155.56, 5]]) {
+          const osc = ac.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(f, t);
+          osc.detune.setValueAtTime(det, t);
+          osc.connect(lp);
+          osc.start(t);
+          osc.stop(t + 2.35);
+        }
+      } catch {}
+    }
+
+    function playSleepDown() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.004;
+        const osc = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(380, t);
+        osc.frequency.exponentialRampToValueAtTime(36, t + 0.72);
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(640, t);
+        lp.frequency.exponentialRampToValueAtTime(110, t + 0.72);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.9);
+        playNoiseBurst(ac, lp, 0.04, 800, 0.14, t);
+      } catch {}
+    }
+
+    function playSleepUp() {
+      try {
+        const ac = getAudio();
+        if (!ac) return;
+        const t = ac.currentTime + 0.004;
+        const osc = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(72, t);
+        osc.frequency.exponentialRampToValueAtTime(220, t + 0.42);
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(220, t);
+        lp.frequency.exponentialRampToValueAtTime(780, t + 0.42);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.09, t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+        playNoiseBurst(ac, lp, 0.03, 950, 0.1, t);
+      } catch {}
+    }
+
+    function setPalette(mode) {
+      paletteMode = mode;
+      document.body.classList.remove("mode-retro", "mode-matrix", "mode-mono", "mode-invert");
+      if (mode !== "default") {
+        document.body.classList.add(`mode-${mode}`);
+      }
+    }
+
+    function applyEffect(payload) {
+      const effect = payload.effect;
+      pulse = 1.0;
+      if (effect === "e1") {
+        eyesEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        centerBanner = null;
+        closePinGate(false);
+        activeSdfs = sdfsB;
+        setPalette("retro");
+        burnEvent = { elapsed: 0, ignited: false, restored: false, hidText: false, embers: [] };
+        playUnlock();
+      } else if (effect === "e2") {
+        rainEvent = { elapsed: 0, spawned: 0, items: [] };
+        playRain();
+      } else if (effect === "e3") {
+        burnEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        centerBanner = null;
+        closePinGate(false);
+        activeSdfs = sdfsA;
+        setPalette("default");
+        eyesEvent = { elapsed: 0, hidText: false };
+        playEyes();
+      } else if (effect === "e4") {
+        flakeEvent = flakeEvent ? null : createFlakes();
+        playFlake();
+      } else if (effect === "e5") {
+        eyesEvent = null;
+        grinEvent = null;
+        centerBanner = null;
+        closePinGate(false);
+        if (burnEvent) {
+          burnEvent = null;
+          activeSdfs = sdfsA;
+          setPalette("default");
+        }
+        boltEvent = { elapsed: 0, hidText: false };
+        playBolt();
+      } else if (effect === "e6" && payload.pinToken) {
+        eyesEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        centerBanner = null;
+        if (burnEvent) {
+          burnEvent = null;
+          activeSdfs = sdfsA;
+          setPalette("default");
+        }
+        openPinGate(payload.pinToken);
+        playKeyTap();
+      } else if (effect === "e7") {
+        eyesEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        closePinGate(false);
+        if (burnEvent) {
+          burnEvent = null;
+          activeSdfs = sdfsA;
+          setPalette("default");
+        }
+        hideReveal();
+        const total = typeof payload.total === "number" ? payload.total : 0;
+        const found = typeof payload.found === "number" ? payload.found : 0;
+        centerBanner = { text: `[${found}/${total}]`, elapsed: 0, duration: 3.0, restoreInput: true };
+        playUnlock();
+      } else if (effect === "e8") {
+        spinBoost = 16.0;
+        playTurbo();
+      } else if (effect === "e9") {
+        eyesEvent = null;
+        boltEvent = null;
+        centerBanner = null;
+        closePinGate(false);
+        if (burnEvent) {
+          burnEvent = null;
+          activeSdfs = sdfsA;
+          setPalette("default");
+        }
+        hideReveal();
+        grinEvent = { elapsed: 0, laughed: false };
+        playGrin();
+      } else if (effect === "e10") {
+        startArena(payload.runToken);
+        playStageUp();
+      } else if (effect === "e11") {
+        eyesEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        burnEvent = null;
+        rainEvent = null;
+        flakeEvent = null;
+        centerBanner = null;
+        bootEvent = null;
+        closePinGate(false);
+        stopArena(false);
+        hideReveal();
+        const gb = document.getElementById("gateBox");
+        if (gb) gb.classList.add("booting");
+        input.disabled = true;
+        sleepEvent = { elapsed: 0, hover: false, btnR: 56 };
+        playSleepDown();
+      } else if (effect === "e12") {
+        if (payload.unlocked && typeof payload.reward === "string") {
+          clearCenterModes(false);
+          hideReveal();
+          playWinChord();
+          centerBanner = { text: payload.reward, elapsed: 0, duration: 5.0, restoreInput: true };
+        } else if (typeof payload.message === "string") {
+          playUnlock();
+          showReveal({ message: payload.message });
+        }
+      } else if (effect === "e13") {
+        clearCenterModes(false); hideReveal(); form.classList.add("dimmed"); input.disabled = true;
+        keysToy = { lit: new Array(KEYS_NOTES.length).fill(0) }; playUnlock();
+      } else if (effect === "e14") {
+        clearCenterModes(false); hideReveal(); form.classList.add("dimmed"); input.disabled = true;
+        paintToy = { cells: new Map(), drawing: false }; playKeyTap();
+      } else if (effect === "e15") {
+        clearCenterModes(false); hideReveal(); startWormToy(); playStageUp();
+      } else if (effect === "e16") {
+        trailOn = !trailOn; if (!trailOn) trailPts = []; playKeyTap();
+      } else if (effect === "e17") {
+        gazeOn = !gazeOn; playKeyTap();
+      } else if (effect === "e18") {
+        dvdOn = !dvdOn; if (!dvdOn) { dvdState.x = 0; dvdState.y = 0; } playKeyTap();
+      } else if (effect === "e19") {
+        clearCenterModes(true); burstObj = createBurst(); playShatter();
+      } else if (effect === "e20") {
+        cryoTimer = 4.5; playFlake();
+      } else if (effect === "e21") {
+        dripTimer = 4.0; playEyes();
+      } else if (effect === "e22") {
+        sizeMode = sizeMode === 1 ? 0 : 1; playUnlock();
+      } else if (effect === "e23") {
+        sizeMode = sizeMode === -1 ? 0 : -1; playKeyTap();
+      } else if (effect === "e24") {
+        thinOn = !thinOn; playKeyTap();
+      } else if (effect === "e25") {
+        revOn = !revOn; playTurbo();
+      } else if (effect === "e26") {
+        hueTimer = 6.0; playWinChord();
+      } else if (effect === "e27") {
+        meshOn = !meshOn; playKeyTap();
+      } else if (effect === "e28") {
+        clearCenterModes(true); startFx("e28", 5.0); playBurn();
+      } else if (effect === "e29") {
+        clearCenterModes(true); startFx("e29", 4.5); playTurbo();
+      } else if (effect === "e30") {
+        clearCenterModes(true); startFx("e30", 4.5); playNoteHz(660, 0.7, 0.08);
+      } else if (effect === "e31") {
+        clearCenterModes(true); startFx("e31", 4.5); playUnlock();
+      } else if (effect === "e32") {
+        clearCenterModes(false); hideReveal();
+        const dtNow = new Date();
+        const hh = String(dtNow.getHours()).padStart(2, "0");
+        const mm = String(dtNow.getMinutes()).padStart(2, "0");
+        const ss = String(dtNow.getSeconds()).padStart(2, "0");
+        centerBanner = { text: `${hh}:${mm}:${ss}`, elapsed: 0, duration: 4.5, restoreInput: true };
+        playNoteHz(440, 0.5, 0.07);
+      } else if (effect === "e33") {
+        clearCenterModes(true); startFx("e33", 4.0); playReject(); setTimeout(playReject, 220);
+      } else if (effect === "e34") {
+        clearCenterModes(true); startFx("e34", 3.5); playGrin();
+      } else if (effect === "e35") {
+        clearCenterModes(true); startFx("e35", 4.5); playEyes();
+      } else if (effect === "e36") {
+        clearCenterModes(true); startFx("e36", 4.5); playStageUp();
+      } else if (effect === "e37") {
+        clearCenterModes(true); startFx("e37", 4.5); playBurn();
+      } else if (effect === "e38") {
+        clearCenterModes(true); startFx("e38", 4.5); playTurbo();
+      } else if (effect === "e39") {
+        clearCenterModes(true); startFx("e39", 4.5); playUnlock();
+      } else if (effect === "e40") {
+        clearCenterModes(true); startFx("e40", 5.0); playEyes();
+      } else if (effect === "e41") {
+        clearCenterModes(true); startFx("e41", 4.5); playRain();
+      } else if (effect === "e42") {
+        spinBoost = 14.0; glitchTimer = 3.2; rainEvent = { elapsed: 0, spawned: 0, items: [] };
+        hueTimer = 4.0; startFx("e36", 4.0); playWinChord();
+      } else if (effect === "matrix" || effect === "mono" || effect === "invert") {
+        setPalette(effect);
+        playUnlock();
+      } else if (effect === "reset") {
+        burnEvent = null;
+        eyesEvent = null;
+        boltEvent = null;
+        grinEvent = null;
+        centerBanner = null;
+        closePinGate(false);
+        activeSdfs = sdfsA;
+        setPalette("default");
+        spinBoost = 1.0;
+        glitchTimer = 0.0;
+        playUnlock();
+      } else if (effect === "overdrive") {
+        spinBoost = 5.5;
+        playUnlock();
+      } else if (effect === "glitch") {
+        glitchTimer = 2.2;
+        playUnlock();
+      } else {
+        playUnlock();
+      }
+    }
+
+    function scrambleInto(el, target, durationMs, isCurrent) {
+      const start = performance.now();
+      const len = target.length;
+      const step = (now) => {
+        if (!isCurrent()) return;
+        const p = Math.min(1, (now - start) / durationMs);
+        const settled = Math.floor(p * len);
+        let out = "";
+        for (let i = 0; i < len; i++) {
+          const ch = target[i];
+          if (i < settled || ch === " " || ch === "\n") {
+            out += ch;
+          } else {
+            out += DECODE_CHARS[(Math.random() * DECODE_CHARS.length) | 0];
+          }
+        }
+        el.textContent = out;
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else {
+          el.textContent = target;
+        }
+      };
+      requestAnimationFrame(step);
+    }
+
+    function scrambleText(el, target, durationMs, token) {
+      scrambleInto(el, target, durationMs, () => token === revealToken);
+    }
+
+    function openPinGate(pinObj) {
+      centerBanner = null;
+      activePin = pinObj;
+      pinBusy = false;
+      pinValue = "";
+      pinFailTimer = 0;
+      pinMode = "entry";
+      hideReveal();
+      form.classList.add("dimmed");
+      input.disabled = true;
+      pinTrap.value = "";
+      setTimeout(() => {
+        if (pinMode === "entry") pinTrap.focus();
+      }, 60);
+    }
+
+    function closePinGate(restoreInput = true) {
+      pinBusy = false;
+      activePin = null;
+      pinValue = "";
+      pinFailTimer = 0;
+      pinTrap.value = "";
+      pinMode = null;
+      if (restoreInput) {
+        form.classList.remove("dimmed");
+        input.disabled = false;
+        setTimeout(() => input.focus(), 60);
+      }
+    }
+
+    async function submitPin() {
+      if (pinBusy || !activePin || pinValue.length !== 3) return;
+      if (Date.now() < pinCooldownUntil) return;
+      const code = pinValue;
+      const pinToken = activePin;
+      pinBusy = true;
+
+      let res = null;
+      try {
+        res = await apiCall({ action: "pin", code, pinToken });
+      } catch {
+        res = null;
+      }
+
+      if (res && res.ok && typeof res.message === "string") {
+        playUnlock();
+        closePinGate(false);
+        const durSec = typeof res.duration === "number" ? res.duration / 1000 : 5.0;
+        centerBanner = { text: res.message, elapsed: 0, duration: durSec, restoreInput: true };
+      } else {
+        pinCooldownUntil = Date.now() + 1200;
+        playReject();
+        pinFailTimer = 0.28;
+        const msg = res && typeof res.message === "string" ? res.message : "";
+        setTimeout(() => {
+          closePinGate(true);
+          if (msg) showReveal({ message: msg });
+        }, 280);
+      }
+    }
+
+    pinTrap.addEventListener("input", () => {
+      if (pinMode !== "entry" || pinBusy) return;
+      const clean = pinTrap.value.replace(/[^0-9]/g, "").slice(0, 3);
+      if (clean !== pinValue) {
+        if (clean.length > pinValue.length) playKeyTap();
+        pinValue = clean;
+      }
+      pinTrap.value = clean;
+      if (pinValue.length === 3) {
+        setTimeout(submitPin, 120);
+      }
+    });
+
+    pinTrap.addEventListener("keydown", (e) => {
+      if (pinMode !== "entry") return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closePinGate(true);
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (sleepEvent) {
+        if (sleepEvent.elapsed >= 0.85 && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          wakeFromSleep();
+        }
+        return;
+      }
+      if (bootEvent && bootEvent.elapsed < 1.12) {
+        skipBoot();
+      }
+      if (keysToy) {
+        if (e.key === "Escape") { clearCenterModes(true); setTimeout(() => input.focus(), 60); return; }
+        const ki = KEYS_NOTES.findIndex((n) => n.k === e.key.toLowerCase());
+        if (ki >= 0) { e.preventDefault(); pressKeyNote(ki); }
+        return;
+      }
+      if (paintToy) {
+        if (e.key === "Escape") { clearCenterModes(true); setTimeout(() => input.focus(), 60); return; }
+        if (e.key.toLowerCase() === "c") { paintToy.cells.clear(); playKeyTap(); }
+        return;
+      }
+      if (wormToy) {
+        const k = e.key.toLowerCase();
+        if (e.key === "Escape") { clearCenterModes(true); setTimeout(() => input.focus(), 60); }
+        else if (k === "r") { startWormToy(); }
+        else if ((k === "w" || e.key === "ArrowUp") && wormToy.dir.y === 0) { wormToy.nextDir = { x: 0, y: -1 }; e.preventDefault(); }
+        else if ((k === "s" || e.key === "ArrowDown") && wormToy.dir.y === 0) { wormToy.nextDir = { x: 0, y: 1 }; e.preventDefault(); }
+        else if ((k === "a" || e.key === "ArrowLeft") && wormToy.dir.x === 0) { wormToy.nextDir = { x: -1, y: 0 }; e.preventDefault(); }
+        else if ((k === "d" || e.key === "ArrowRight") && wormToy.dir.x === 0) { wormToy.nextDir = { x: 1, y: 0 }; e.preventDefault(); }
+        return;
+      }
+      if (arenaEvent) {
+        const k = e.key.toLowerCase();
+        if (k === "a" || e.key === "ArrowLeft") { arenaKeys.left = true; e.preventDefault(); }
+        else if (k === "d" || e.key === "ArrowRight") { arenaKeys.right = true; e.preventDefault(); }
+        else if (k === "w" || e.key === "ArrowUp" || e.key === " ") {
+          if (!arenaKeys.jump) jumpPressedQueued = true;
+          arenaKeys.jump = true;
+          e.preventDefault();
+        } else if (k === "r") {
+          resetArenaStage(false);
+        } else if (e.key === "Escape") {
+          stopArena(true);
+        }
+        return;
+      }
+      if (pinMode === "entry") {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closePinGate(true);
+        } else if (document.activeElement !== pinTrap && /^[0-9]$/.test(e.key) && !pinBusy) {
+          pinTrap.focus();
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (!arenaEvent) return;
+      const k = e.key.toLowerCase();
+      if (k === "a" || e.key === "ArrowLeft") arenaKeys.left = false;
+      else if (k === "d" || e.key === "ArrowRight") arenaKeys.right = false;
+      else if (k === "w" || e.key === "ArrowUp" || e.key === " ") arenaKeys.jump = false;
+    });
+
+    const touchPad = document.getElementById("touchPad");
+    if (touchPad) {
+      touchPad.querySelectorAll(".touch-btn").forEach((btn) => {
+        const k = btn.dataset.k;
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          if (wormToy) {
+            if (k === "left" && wormToy.dir.x === 0) wormToy.nextDir = { x: -1, y: 0 };
+            else if (k === "right" && wormToy.dir.x === 0) wormToy.nextDir = { x: 1, y: 0 };
+            else if (k === "jump" && wormToy.dir.y === 0) wormToy.nextDir = { x: 0, y: -1 };
+            else if (k === "reset") startWormToy();
+            else if (k === "exit") { clearCenterModes(true); setTimeout(() => input.focus(), 60); }
+            return;
+          }
+          if (!arenaEvent) return;
+          if (k === "left") arenaKeys.left = true;
+          else if (k === "right") arenaKeys.right = true;
+          else if (k === "jump") { arenaKeys.jump = true; jumpPressedQueued = true; }
+          else if (k === "reset") resetArenaStage(false);
+          else if (k === "exit") stopArena(true);
+        });
+        const rel = () => {
+          if (k === "left") arenaKeys.left = false;
+          else if (k === "right") arenaKeys.right = false;
+          else if (k === "jump") arenaKeys.jump = false;
+        };
+        btn.addEventListener("pointerup", rel);
+        btn.addEventListener("pointercancel", rel);
+        btn.addEventListener("pointerleave", rel);
+      });
+    }
+
+    function showReveal(payload) {
+      const token = ++revealToken;
+      const hasTitle = typeof payload.title === "string" && payload.title.length > 0;
+      let msgText = typeof payload.message === "string" ? payload.message : "";
+      if (typeof payload.repeatKey === "string" && typeof payload.repeatMessage === "string") {
+        if (seenRepeats.has(payload.repeatKey)) {
+          msgText = payload.repeatMessage;
+        } else {
+          seenRepeats.add(payload.repeatKey);
+        }
+      }
+      const hasMsg = msgText.length > 0;
+      let safeHref = "";
+      if (typeof payload.link === "string") {
+        try {
+          const u = new URL(payload.link);
+          if (u.protocol === "https:" || u.protocol === "http:") safeHref = u.href;
+        } catch {}
+      }
+
+      revealTitle.hidden = !hasTitle;
+      revealMsg.hidden = !hasMsg;
+      if (hasTitle) scrambleText(revealTitle, payload.title, 280, token);
+      else revealTitle.textContent = "";
+      if (hasMsg) scrambleText(revealMsg, msgText, 560, token);
+      else revealMsg.textContent = "";
+
+      if (safeHref) {
+        revealLink.href = safeHref;
+        revealLink.textContent = payload.linkLabel || safeHref;
+        revealLink.hidden = false;
+      } else {
+        revealLink.hidden = true;
+        revealLink.removeAttribute("href");
+      }
+
+      if (hasTitle || hasMsg || safeHref) {
+        requestAnimationFrame(() => revealBox.classList.add("show"));
+      } else {
+        revealBox.classList.remove("show");
+      }
+    }
+
+    function hideReveal() {
+      revealToken++;
+      revealBox.classList.remove("show");
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (pinMode === "entry") {
+          closePinGate(true);
+        } else {
+          hideReveal();
+        }
+      }
+    });
+
+    function flashNudge() {
+      form.classList.remove("nudge");
+      void form.offsetWidth;
+      form.classList.add("nudge");
+      setTimeout(() => form.classList.remove("nudge"), 180);
+    }
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === " ") {
+        e.preventDefault();
+        flashNudge();
+      }
+    });
+
+    input.addEventListener("input", () => {
+      const raw = input.value;
+      const clean = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (raw !== clean) {
+        const hadDisallowed = raw.toLowerCase() !== clean;
+        const pos = input.selectionStart;
+        input.value = clean;
+        if (typeof pos === "number") {
+          const next = Math.min(clean.length, Math.max(0, pos - (raw.length - clean.length)));
+          input.setSelectionRange(next, next);
+        }
+        if (hadDisallowed) flashNudge();
+      }
+    });
+
+    function flashShake() {
+      form.classList.remove("shake", "unlocked");
+      void form.offsetWidth;
+      form.classList.add("shake");
+      setTimeout(() => form.classList.remove("shake"), 420);
+    }
+
+    async function unlock(guess) {
+      const normalized = guess.trim().toLowerCase();
+      if (!normalized) return null;
+      const data = await apiCall({
+        action: "cmd",
+        code: normalized,
+        proofs: Array.from(foundProofs),
+      });
+      return data && data.ok ? data : null;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const guess = input.value;
+      if (!guess.trim()) return;
+
+      busy = true;
+      form.classList.add("busy");
+      let payload = null;
+      try {
+        payload = await unlock(guess);
+      } catch {
+        payload = null;
+      } finally {
+        busy = false;
+        form.classList.remove("busy");
+      }
+
+      if (payload) {
+        input.value = "";
+        if (payload.proof) saveProof(payload.proof);
+        form.classList.remove("shake");
+        form.classList.add("unlocked");
+        setTimeout(() => form.classList.remove("unlocked"), 700);
+        applyEffect(payload);
+        if (payload.effect !== "e12") showReveal(payload);
+      } else {
+        playReject();
+        flashShake();
+        setTimeout(() => { input.value = ""; }, 180);
+      }
+    });
+
+    measureLayout();
+    if (!bootEvent) {
+      const gb = document.getElementById("gateBox");
+      if (gb) gb.classList.remove("booting");
+    }
+    requestAnimationFrame(tick);
+  })();
+  </script>
+</body>
+</html>
